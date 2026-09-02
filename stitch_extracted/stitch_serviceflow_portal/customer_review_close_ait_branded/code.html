@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Customer Service Portal - Ticket Details</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "surface-container-lowest": "#ffffff",
+                "outline-variant": "#e2beba",
+                "error": "#ba1a1a",
+                "border-subtle": "#DEE2E6",
+                "inverse-primary": "#ffb4aa",
+                "secondary": "#5b5f63",
+                "on-primary-fixed": "#410001",
+                "tertiary-fixed-dim": "#9bcaff",
+                "primary-container": "#a61f1a",
+                "secondary-fixed": "#e0e3e8",
+                "error-container": "#ffdad6",
+                "surface-bright": "#f8f9fa",
+                "on-primary-fixed-variant": "#900c0d",
+                "on-surface": "#191c1d",
+                "on-surface-variant": "#5a413d",
+                "on-tertiary-fixed-variant": "#004a7a",
+                "outline": "#8e706c",
+                "tertiary-container": "#005992",
+                "surface-container-highest": "#e1e3e4",
+                "surface-white": "#FFFFFF",
+                "primary": "#830006",
+                "tertiary": "#00416d",
+                "surface-tint": "#b32922",
+                "on-secondary": "#ffffff",
+                "on-secondary-container": "#5f6368",
+                "text-primary": "#000000",
+                "on-error": "#ffffff",
+                "surface-dim": "#d9dadb",
+                "primary-fixed": "#ffdad5",
+                "tertiary-fixed": "#d0e4ff",
+                "on-primary": "#ffffff",
+                "on-error-container": "#93000a",
+                "on-tertiary-fixed": "#001d35",
+                "on-tertiary-container": "#a5cfff",
+                "surface-container-high": "#e7e8e9",
+                "background": "#f8f9fa",
+                "on-primary-container": "#ffbab1",
+                "surface-container": "#edeeef",
+                "primary-fixed-dim": "#ffb4aa",
+                "secondary-fixed-dim": "#c3c7cc",
+                "on-secondary-fixed-variant": "#43474c",
+                "on-secondary-fixed": "#181c20",
+                "on-tertiary": "#ffffff",
+                "surface-container-low": "#f3f4f5",
+                "on-background": "#191c1d",
+                "surface": "#f8f9fa",
+                "inverse-on-surface": "#f0f1f2",
+                "secondary-container": "#dde0e5",
+                "surface-variant": "#e1e3e4",
+                "inverse-surface": "#2e3132",
+                "text-secondary": "#495057"
+        },
+        "borderRadius": {
+                "DEFAULT": "0.125rem",
+                "lg": "0.25rem",
+                "xl": "0.5rem",
+                "full": "0.75rem"
+        },
+        "spacing": {
+                "sm": "8px",
+                "xs": "4px",
+                "3xl": "64px",
+                "2xl": "48px",
+                "lg": "24px",
+                "margin-mobile": "16px",
+                "base": "4px",
+                "gutter": "24px",
+                "xl": "32px",
+                "md": "16px",
+                "margin-desktop": "80px"
+        },
+        "fontFamily": {
+                "display-lg": [
+                        "Inter"
+                ],
+                "headline-md": [
+                        "Inter"
+                ],
+                "headline-lg": [
+                        "Inter"
+                ],
+                "label-md": [
+                        "Inter"
+                ],
+                "body-lg": [
+                        "Inter"
+                ],
+                "label-sm": [
+                        "Inter"
+                ],
+                "headline-lg-mobile": [
+                        "Inter"
+                ],
+                "body-md": [
+                        "Inter"
+                ]
+        },
+        "fontSize": {
+                "display-lg": [
+                        "48px",
+                        {
+                                "lineHeight": "56px",
+                                "letterSpacing": "-0.02em",
+                                "fontWeight": "700"
+                        }
+                ],
+                "headline-md": [
+                        "24px",
+                        {
+                                "lineHeight": "32px",
+                                "fontWeight": "600"
+                        }
+                ],
+                "headline-lg": [
+                        "32px",
+                        {
+                                "lineHeight": "40px",
+                                "letterSpacing": "-0.01em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "label-md": [
+                        "14px",
+                        {
+                                "lineHeight": "20px",
+                                "letterSpacing": "0.01em",
+                                "fontWeight": "500"
+                        }
+                ],
+                "body-lg": [
+                        "18px",
+                        {
+                                "lineHeight": "28px",
+                                "fontWeight": "400"
+                        }
+                ],
+                "label-sm": [
+                        "12px",
+                        {
+                                "lineHeight": "16px",
+                                "letterSpacing": "0.05em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "headline-lg-mobile": [
+                        "28px",
+                        {
+                                "lineHeight": "36px",
+                                "fontWeight": "600"
+                        }
+                ],
+                "body-md": [
+                        "16px",
+                        {
+                                "lineHeight": "24px",
+                                "fontWeight": "400"
+                        }
+                ]
+        }
+},
+    },
+  }
+</script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background min-h-screen font-body-md antialiased pb-24 md:pb-0">
+<!-- TopNavBar (Nav suppressed due to transactional nature, but keeping app bar header for context) -->
+<header class="bg-surface docked full-width top-0 border-b border-outline-variant flex justify-between items-center h-16 px-margin-mobile w-full">
+<div class="flex items-center gap-md">
+<button class="p-2 -ml-2 rounded-full hover:bg-surface-variant text-on-surface">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<div class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-primary">CUSTOMER SERVICE PORTAL</div>
+</div>
+<div class="flex items-center gap-sm hidden md:flex">
+<span class="material-symbols-outlined text-secondary hover:bg-primary-container hover:text-on-primary p-2 rounded-full cursor-pointer transition-all">help_outline</span>
+<img alt="Company Logo" class="w-8 h-8 object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1V0cNfpSLovQF0C5z51QJnap5wvTxBMNQ4Fb0BY8HE-9Wcbux9NDyimLCC9PlG-liDeIvhFnR17poNnJR8DgDbN3iDq7ezeZE9_l5hVjZQ8UkxlyoFEQVDguxczByt_nQS_HwgSE1EDBfTVtaCH9etdtPwcj-Tb9ya3ujxbEbLEve56iNmj6K28ylE5vpcJAqlSlclh6d237wPrxB2Pm5l_EeT7JQ04lEHShMGmqrSi1uaxyfRfUut6PmM"/>
+</div>
+</header>
+<main class="w-full max-w-max-width mx-auto px-margin-mobile md:px-margin-desktop py-lg flex flex-col gap-lg">
+<!-- Header Section -->
+<div class="flex flex-col gap-sm">
+<div class="flex justify-between items-start">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile md:font-headline-lg md:text-headline-lg text-on-surface">Ticket Summary</h1>
+<span class="bg-[#D1FAE5] text-[#10B981] font-label-md text-label-md px-2 py-1 rounded-full whitespace-nowrap border border-[#10B981]/20">Resolved</span>
+</div>
+<p class="font-body-md text-body-md text-secondary">TKT-2026-00125</p>
+</div>
+<!-- Ticket Details Card -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-md md:p-lg relative overflow-hidden shadow-[0px_4px_12px_rgba(30,58,138,0.02)]">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-[#10B981]"></div>
+<div class="flex flex-col gap-lg pl-2">
+<!-- Equipment Info -->
+<div>
+<h2 class="font-label-md text-label-md text-secondary mb-xs uppercase tracking-wider">Equipment</h2>
+<p class="font-body-lg text-body-lg text-on-surface font-semibold">Industrial Pump X200</p>
+<p class="font-label-md text-label-md text-on-surface-variant mt-1">S/N: 9876-X2-441</p>
+</div>
+<hr class="border-t border-surface-variant w-full"/>
+<!-- Diagnosis -->
+<div>
+<h2 class="font-label-md text-label-md text-secondary mb-sm uppercase tracking-wider flex items-center gap-2">
+<span class="material-symbols-outlined text-xl">biotech</span>
+                        Diagnosis
+                    </h2>
+<p class="font-body-md text-body-md text-on-surface bg-surface-container-low p-sm rounded border border-outline-variant/50">
+                        Initial inspection revealed a faulty impeller bearing causing excessive vibration and noise during operation under high load. Fluid flow analysis confirmed pressure drop consistent with bearing wear.
+                    </p>
+</div>
+<!-- Work Performed -->
+<div>
+<h2 class="font-label-md text-label-md text-secondary mb-sm uppercase tracking-wider flex items-center gap-2">
+<span class="material-symbols-outlined text-xl">build</span>
+                        Work Performed
+                    </h2>
+<ul class="flex flex-col gap-2 font-body-md text-body-md text-on-surface">
+<li class="flex items-start gap-2">
+<span class="material-symbols-outlined text-primary text-lg mt-0.5">check_circle</span>
+<span>System isolated and drained.</span>
+</li>
+<li class="flex items-start gap-2">
+<span class="material-symbols-outlined text-primary text-lg mt-0.5">check_circle</span>
+<span>Removed damaged impeller and bearing assembly.</span>
+</li>
+<li class="flex items-start gap-2">
+<span class="material-symbols-outlined text-primary text-lg mt-0.5">check_circle</span>
+<span>Installed OEM replacement bearing kit (Part #BK-X200-4).</span>
+</li>
+<li class="flex items-start gap-2">
+<span class="material-symbols-outlined text-primary text-lg mt-0.5">check_circle</span>
+<span>Reassembled, re-pressurized, and verified smooth operation under normal load parameters.</span>
+</li>
+</ul>
+</div>
+<div class="flex items-center gap-sm mt-sm pt-sm border-t border-surface-variant">
+<img alt="Engineer Avatar" class="w-10 h-10 rounded-full border border-outline-variant object-cover" data-alt="A portrait of a male field service engineer in standard industrial safety gear, wearing a clean uniform with a company logo blurred. The background is a well-lit industrial facility." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC21Zfrk9GoAXqeM1AwaENvhWkM4qqsc_YbQxip-TcyrSY3zp9ivFP-eDVrWePTjLmHMop0kWgwIRpMo6Y-HUP8zWoihM_vX4DUnlo8BF3f4KKe5H01Gz_ljEOjGmgJQcFJ3omlPIhichvPP9J6TFL2HUbnbp42uBb2WZV6LdN042GcPtoxp97BQPgXs_D1J9MebmJHZmLJdTLTY-1E06Yqg9OiXlNgpvG3HhQoh1GiPnPkFBi4x3cJ"/>
+<div>
+<p class="font-label-md text-label-md text-on-surface">Resolved by: Alex Chen</p>
+<p class="font-label-md text-label-md text-secondary">Senior Field Technician</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Confirmation Section -->
+<div class="bg-primary-container/5 border border-primary-fixed rounded-lg p-lg flex flex-col items-center text-center gap-md mt-sm">
+<span class="material-symbols-outlined text-primary text-4xl mb-xs">verified_user</span>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">Has your service issue been resolved?</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-md">
+                Please confirm if the equipment is operating correctly. Closing this ticket will finalize the service report.
+            </p>
+<div class="flex flex-col w-full gap-sm mt-sm sm:flex-row sm:justify-center">
+<button class="w-full sm:w-auto bg-primary text-on-primary font-label-md text-label-md py-3 px-6 rounded shadow-sm hover:opacity-90 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary focus:ring-opacity-20 flex justify-center items-center gap-2">
+<span class="material-symbols-outlined text-lg">check</span>
+                    YES, CLOSE TICKET
+                </button>
+<button class="w-full sm:w-auto bg-surface-container-lowest text-primary border border-primary font-label-md text-label-md py-3 px-6 rounded hover:bg-surface-variant transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-opacity-20 flex justify-center items-center gap-2">
+<span class="material-symbols-outlined text-lg">replay</span>
+                    NO, REOPEN TICKET
+                </button>
+</div>
+</div>
+</main>
+</body></html>

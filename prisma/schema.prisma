@@ -1,0 +1,133 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Customer {
+  id           String   @id @default(cuid())
+  customerCode String   @unique // Permanent Customer ID e.g. CUS-000124
+  name         String
+  companyName  String
+  mobile       String
+  email        String
+  address      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  tickets      Ticket[]
+
+  @@index([customerCode])
+  @@index([email])
+  @@index([mobile])
+}
+
+model Engineer {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  mobile         String
+  specialization String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  tickets        Ticket[]
+
+  @@index([email])
+}
+
+model Ticket {
+  id                 String                 @id @default(cuid())
+  ticketNumber       String                 @unique // Unique Ticket ID e.g. TKT-2026-00125
+  customerId         String
+  customer           Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  productName        String
+  serialNumber       String
+  problemDescription String
+  priority           String                 @default("Medium") // Low, Medium, High, Critical
+  engineerId         String?
+  engineer           Engineer?              @relation(fields: [engineerId], references: [id], onDelete: SetNull)
+  visitDate          String?
+  status             String                 @default("NEW") // NEW, ASSIGNED, IN_PROGRESS, AWAITING_CUSTOMER, CLOSED, REOPENED
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  resolutions        ServiceResolution[]
+  confirmations      CustomerConfirmation[]
+  auditLogs          AuditLog[]
+
+  @@index([customerId])
+  @@index([engineerId])
+  @@index([status])
+  @@index([ticketNumber])
+}
+
+model ServiceResolution {
+  id              String   @id @default(cuid())
+  ticketId        String
+  ticket          Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  diagnosis       String
+  workPerformed   String
+  partsUsed       String?
+  engineerNotes   String?
+  attachmentsJson String? // JSON array of string image URLs
+  submittedAt     DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([submittedAt])
+}
+
+model CustomerConfirmation {
+  id                 String   @id @default(cuid())
+  ticketId           String
+  ticket          Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  confirmationCode   String   @unique // Unique Confirmation ID e.g. CNF-2026-00125-8742
+  closedBy           String   @default("Customer")
+  verificationMethod String   @default("OTP")
+  actionType         String   @default("CLOSED") // CLOSED or REOPENED
+  reopenReason       String?
+  reopenComments     String?
+  confirmedAt        DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([confirmationCode])
+  @@index([confirmedAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  ticketId  String?
+  ticket    Ticket?  @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  action    String
+  actor     String
+  details   String?
+  timestamp DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([timestamp])
+}
+
+model OtpStore {
+  id        String   @id @default(cuid())
+  target    String // Customer Code or Email
+  otpHash   String // Hashed OTP code for security
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([target])
+  @@index([expiresAt])
+}
+
+model UserAccount {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   // company, engineer, customer
+  referenceId  String?  // Engineer ID or Customer ID
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([email])
+  @@index([role])
+}

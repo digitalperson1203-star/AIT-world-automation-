@@ -1,0 +1,306 @@
+'use client';
+
+import React, { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+
+interface Customer {
+  id: string;
+  customerCode: string;
+  name: string;
+  companyName: string;
+}
+
+interface Engineer {
+  id: string;
+  name: string;
+  specialization: string;
+}
+
+function CreateTicketForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const preselectedCustomerId = searchParams.get('customerId');
+
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [engineers, setEngineers] = useState<Engineer[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Form Fields
+  const [selectedCustomerId, setSelectedCustomerId] = useState(preselectedCustomerId || '');
+  const [selectedCustomerCode, setSelectedCustomerCode] = useState('');
+  const [productName, setProductName] = useState('');
+  const [serialNumber, setSerialNumber] = useState('');
+  const [problemDescription, setProblemDescription] = useState('');
+  const [priority, setPriority] = useState('Medium');
+  const [engineerId, setEngineerId] = useState('');
+  const [visitDate, setVisitDate] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [createdTicket, setCreatedTicket] = useState<any>(null);
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const [cRes, eRes] = await Promise.all([
+          fetch('/api/customers'),
+          fetch('/api/engineers'),
+        ]);
+        const cData = await cRes.json();
+        const eData = await eRes.json();
+
+        if (cData.success) {
+          setCustomers(cData.customers);
+          if (preselectedCustomerId) {
+            const found = cData.customers.find((c: Customer) => c.id === preselectedCustomerId);
+            if (found) {
+              setSelectedCustomerId(found.id);
+              setSelectedCustomerCode(found.customerCode);
+            }
+          }
+        }
+        if (eData.success) {
+          setEngineers(eData.engineers);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, [preselectedCustomerId]);
+
+  const handleCustomerChange = (cid: string) => {
+    setSelectedCustomerId(cid);
+    const found = customers.find((c) => c.id === cid);
+    setSelectedCustomerCode(found ? found.customerCode : '');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomerId) {
+      alert('Please select a customer.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerId: selectedCustomerId,
+          productName,
+          serialNumber,
+          problemDescription,
+          priority,
+          engineerId,
+          visitDate,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCreatedTicket(data.ticket);
+      } else {
+        alert(data.message || 'Failed to create ticket.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Error creating ticket.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (createdTicket) {
+    return (
+      <div className="max-w-xl mx-auto py-8">
+        <div className="card-container bg-white text-center p-8 space-y-6">
+          <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-4xl">check_circle</span>
+          </div>
+          <h2 className="text-2xl font-bold text-text-primary">Ticket Created Successfully</h2>
+          
+          <div className="bg-slate-50 border border-border-subtle p-4 rounded text-center space-y-1">
+            <div className="text-xs text-text-secondary uppercase font-semibold">Generated Unique Ticket ID</div>
+            <div className="text-3xl font-mono font-extrabold text-primary-container">
+              {createdTicket.ticketNumber}
+            </div>
+            <div className="text-xs text-slate-500">
+              Customer: <strong>{createdTicket.customer.companyName}</strong> ({createdTicket.customer.customerCode})
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+            <button
+              onClick={() => alert(`Simulated notification sent to customer ${createdTicket.customer.email}`)}
+              className="btn-secondary"
+            >
+              <span className="material-symbols-outlined text-base">notifications_active</span>
+              Send Customer Notification
+            </button>
+            <Link href={`/company/tickets/${createdTicket.id}`} className="btn-primary">
+              View Ticket Details
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      {/* Top Banner */}
+      <div className="flex items-center justify-between border-b border-border-subtle pb-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-text-secondary mb-1">
+            <Link href="/company" className="hover:underline">Dashboard</Link>
+            <span>/</span>
+            <Link href="/company/tickets" className="hover:underline">Tickets</Link>
+            <span>/</span>
+            <span>Create</span>
+          </div>
+          <h1 className="text-2xl font-bold text-text-primary tracking-tight">Create Service Ticket</h1>
+          <p className="text-sm text-text-secondary">Dispatch service request and assign engineering team</p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="card-container bg-white p-6 space-y-6">
+        {/* Customer Selection & Auto Customer ID */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-4 border-b border-border-subtle">
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-text-secondary mb-1">Select Customer *</label>
+            <select
+              required
+              value={selectedCustomerId}
+              onChange={(e) => handleCustomerChange(e.target.value)}
+              className="w-full p-2.5 border border-border-subtle rounded text-sm bg-white font-medium"
+            >
+              <option value="">-- Select Existing Customer --</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.companyName} ({c.customerCode}) - {c.name}
+                </option>
+              ))}
+            </select>
+            <div className="mt-1 text-xs text-slate-500">
+              Need a new customer?{' '}
+              <Link href="/company/customers" className="text-primary-container font-semibold hover:underline">
+                Create Customer First →
+              </Link>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-text-secondary mb-1">Customer ID (Auto-Filled)</label>
+            <input
+              type="text"
+              readOnly
+              value={selectedCustomerCode || 'CUS-XXXXXX'}
+              className="w-full p-2.5 border border-border-subtle rounded text-sm font-mono font-bold bg-slate-100 text-primary-container"
+            />
+          </div>
+        </div>
+
+        {/* Product & Problem Details */}
+        <div className="space-y-4">
+          <h3 className="text-sm font-bold text-text-primary uppercase tracking-wider">Product &amp; Issue Details</h3>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">Product Name *</label>
+              <input
+                type="text"
+                required
+                value={productName}
+                onChange={(e) => setProductName(e.target.value)}
+                placeholder="e.g. Industrial Pump X200"
+                className="w-full p-2 border border-border-subtle rounded text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">Serial Number / Asset Tag</label>
+              <input
+                type="text"
+                value={serialNumber}
+                onChange={(e) => setSerialNumber(e.target.value)}
+                placeholder="e.g. PX200-77821"
+                className="w-full p-2 border border-border-subtle rounded text-sm font-mono"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-text-secondary mb-1">Problem Description *</label>
+            <textarea
+              required
+              rows={3}
+              value={problemDescription}
+              onChange={(e) => setProblemDescription(e.target.value)}
+              placeholder="Describe the issue reported by the customer..."
+              className="w-full p-2 border border-border-subtle rounded text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">Priority</label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="w-full p-2 border border-border-subtle rounded text-sm bg-white"
+              >
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+                <option value="Critical">Critical</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">Assign Engineer</label>
+              <select
+                value={engineerId}
+                onChange={(e) => setEngineerId(e.target.value)}
+                className="w-full p-2 border border-border-subtle rounded text-sm bg-white"
+              >
+                <option value="">-- Unassigned --</option>
+                {engineers.map((eng) => (
+                  <option key={eng.id} value={eng.id}>
+                    {eng.name} ({eng.specialization})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-text-secondary mb-1">Scheduled Visit Date</label>
+              <input
+                type="date"
+                value={visitDate}
+                onChange={(e) => setVisitDate(e.target.value)}
+                className="w-full p-2 border border-border-subtle rounded text-sm"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Submit Actions */}
+        <div className="pt-4 border-t border-border-subtle flex justify-end gap-3">
+          <Link href="/company/tickets" className="btn-secondary">
+            Cancel
+          </Link>
+          <button type="submit" disabled={submitting} className="btn-primary">
+            {submitting ? 'Generating Ticket...' : 'Create Ticket'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function CreateTicketPage() {
+  return (
+    <Suspense fallback={<div className="text-center py-12 text-slate-500">Loading ticket creation form...</div>}>
+      <CreateTicketForm />
+    </Suspense>
+  );
+}
