@@ -3,11 +3,41 @@ import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import PrintButton from './PrintButton';
+import { cookies } from 'next/headers';
+import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
+import { logger } from '@/lib/logger';
 
 export const revalidate = 0;
 
-export default async function ServiceClosureReportPage({ params }: { params: { ticketId: string } }) {
+export default async function ServiceClosureReportPage({ params: pendingParams }: { params: Promise<{ ticketId: string }> }) {
+  const params = await pendingParams;
   const { ticketId } = params;
+
+  // 1. Authenticate private report access
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const session = sessionCookie ? await verifySession(sessionCookie) : null;
+
+  if (!session) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 text-slate-800">
+        <div className="card-container max-w-md w-full bg-white p-8 text-center space-y-4 shadow-md rounded-lg border border-border-subtle">
+          <div className="w-12 h-12 bg-red-100 text-red-700 rounded-full flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-3xl">lock</span>
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Authentication Required</h1>
+          <p className="text-sm text-slate-600">
+            This detailed service closure report contains private diagnostic records and customer information. Please sign in to view this document.
+          </p>
+          <div className="pt-2">
+            <Link href={`/login?redirect=/service-closure-report/${ticketId}`} className="btn-primary inline-flex py-2 px-6">
+              Sign In to Access Report →
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const ticket = await prisma.ticket.findFirst({
     where: {
@@ -32,26 +62,116 @@ export default async function ServiceClosureReportPage({ params }: { params: { t
     );
   }
 
+  // 2. Ownership verification: Customer must own ticket, engineer must be assigned, or company admin
+  if (session.role === 'customer' && session.id !== ticket.customerId) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 text-slate-800">
+        <div className="card-container max-w-md w-full bg-white p-8 text-center space-y-4 shadow-md rounded-lg border border-border-subtle">
+          <div className="w-12 h-12 bg-amber-100 text-amber-800 rounded-full flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-3xl">gpp_bad</span>
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Access Restricted</h1>
+          <p className="text-sm text-slate-600">
+            You do not have permission to view closure reports belonging to other customer accounts.
+          </p>
+          <div className="pt-2">
+            <Link href="/customer" className="btn-secondary inline-flex py-2 px-6">
+              ← Return to My Tickets
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (session.role === 'engineer' && ticket.engineerId !== session.id) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 text-slate-800">
+        <div className="card-container max-w-md w-full bg-white p-8 text-center space-y-4 shadow-md rounded-lg border border-border-subtle">
+          <div className="w-12 h-12 bg-amber-100 text-amber-800 rounded-full flex items-center justify-center mx-auto">
+            <span className="material-symbols-outlined text-3xl">gpp_bad</span>
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Access Restricted</h1>
+          <p className="text-sm text-slate-600">
+            You are not the assigned service engineer for this ticket.
+          </p>
+          <div className="pt-2">
+            <Link href="/engineer" className="btn-secondary inline-flex py-2 px-6">
+              ← Return to My Tickets
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const latestRes = ticket.resolutions[0];
   const latestConf = ticket.confirmations[0];
 
-  const confirmationCode = latestConf ? latestConf.confirmationCode : `CNF-${ticket.ticketNumber.replace('TKT-', '')}-8742`;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const verifyUrl = `${appUrl}/verify/${confirmationCode}`;
+  // 3. High-entropy verification token and confirmation code (Item 75)
+  const confirmationCode = latestConf?.confirmationCode ?? null;
+  const verificationToken = latestConf?.verificationToken ?? null;
+  const tokenOrCode = verificationToken || confirmationCode;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000';
+  const verifyUrl = tokenOrCode ? `${appUrl}/verify/${tokenOrCode}` : null;
 
   let qrCodeDataUrl = '';
-  try {
-    qrCodeDataUrl = await QRCode.toDataURL(verifyUrl, { margin: 1, width: 120 });
-  } catch (e) {
-    console.error('QR code generation error:', e);
+  if (verifyUrl) {
+    try {
+      qrCodeDataUrl = await QRCode.toDataURL(verifyUrl, { margin: 1, width: 120 });
+    } catch (e) {
+      logger.error('QR code generation error', { error: e });
+    }
   }
+
+  // 4. Drive report status strictly from ticket status
+  let reportStatus: string;
+  let statusBadgeColor: string;
+  let statusBannerBg: string;
+
+  switch (ticket.status) {
+    case 'CLOSED':
+      reportStatus = 'CUSTOMER CONFIRMED';
+      statusBadgeColor = 'bg-emerald-200 text-emerald-900';
+      statusBannerBg = 'bg-emerald-50/70 border-emerald-300';
+      break;
+
+    case 'REOPENED':
+      reportStatus = 'REOPENED';
+      statusBadgeColor = 'bg-red-200 text-red-900';
+      statusBannerBg = 'bg-red-50/70 border-red-300';
+      break;
+
+    case 'AWAITING_CUSTOMER':
+      reportStatus = 'AWAITING CUSTOMER CONFIRMATION';
+      statusBadgeColor = 'bg-amber-200 text-amber-900';
+      statusBannerBg = 'bg-amber-50/70 border-amber-300';
+      break;
+
+    case 'IN_PROGRESS':
+      reportStatus = 'SERVICE IN PROGRESS';
+      statusBadgeColor = 'bg-blue-200 text-blue-900';
+      statusBannerBg = 'bg-blue-50/70 border-blue-300';
+      break;
+
+    default:
+      reportStatus = ticket.status;
+      statusBadgeColor = 'bg-slate-200 text-slate-900';
+      statusBannerBg = 'bg-slate-50 border-slate-300';
+  }
+
+  const backHref = session.role === 'company'
+    ? `/company/tickets/${ticket.id}`
+    : session.role === 'engineer'
+    ? `/engineer/tickets/${ticket.id}`
+    : `/customer/tickets/${ticket.id}`;
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900 print:bg-white print:p-0">
       {/* Top Header / Actions Bar (Hidden when printing) */}
       <header className="bg-white border-b border-border-subtle h-16 px-6 flex justify-between items-center print:hidden">
         <div className="flex items-center gap-3">
-          <Link href={`/company/tickets/${ticket.id}`} className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
+          <Link href={backHref} className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
             ← Back to Ticket
           </Link>
           <span className="text-slate-300">|</span>
@@ -67,11 +187,20 @@ export default async function ServiceClosureReportPage({ params }: { params: { t
           {/* Header */}
           <div className="p-8 border-b-2 border-primary-container bg-slate-50 flex justify-between items-start">
             <div>
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-primary-container text-white font-bold text-sm flex items-center justify-center rounded">
-                  AIT
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.png"
+                  alt="AIT WORLD AUTOMATION"
+                  className="h-10 w-auto object-contain"
+                />
+                <div>
+                  <div className="font-extrabold text-slate-900 text-lg uppercase tracking-tight leading-tight">
+                    AIT WORLD AUTOMATION
+                  </div>
+                  <div className="text-xs text-slate-500 font-medium">
+                    customer service portal
+                  </div>
                 </div>
-                <span className="font-bold text-slate-900 text-lg uppercase tracking-tight">AIT WORLD / AIT SMART AUTOMATION</span>
               </div>
               <h1 className="text-2xl font-extrabold text-primary-container mt-3">SERVICE COMPLETION / CLOSURE REPORT</h1>
               <p className="text-xs text-slate-500 mt-1 font-mono">Document Reference: DOC-{ticket.ticketNumber}</p>
@@ -79,11 +208,16 @@ export default async function ServiceClosureReportPage({ params }: { params: { t
 
             <div className="text-right flex flex-col items-end">
               {qrCodeDataUrl ? (
-                <img src={qrCodeDataUrl} alt="QR Verification Code" className="w-24 h-24 border border-slate-200 p-1 bg-white" />
+                <>
+                  <img src={qrCodeDataUrl} alt="QR Verification Code" className="w-24 h-24 border border-slate-200 p-1 bg-white" />
+                  <span className="text-[10px] font-mono text-slate-500 mt-1">Scan to Verify Record</span>
+                </>
               ) : (
-                <div className="w-24 h-24 bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] text-slate-500">QR CODE</div>
+                <div className="w-28 h-24 bg-slate-100 border border-slate-200 flex flex-col items-center justify-center p-2 text-center">
+                  <span className="material-symbols-outlined text-slate-400 text-xl">qr_code_2</span>
+                  <span className="text-[9px] text-slate-500 mt-1 font-medium">QR Pending Confirmation</span>
+                </div>
               )}
-              <span className="text-[10px] font-mono text-slate-500 mt-1">Scan to Verify Record</span>
             </div>
           </div>
 
@@ -163,51 +297,89 @@ export default async function ServiceClosureReportPage({ params }: { params: { t
                 {latestRes?.engineerNotes && (
                   <div className="pt-3 border-t border-slate-200">
                     <span className="text-xs font-semibold text-slate-500 uppercase block mb-1">Engineer Notes:</span>
-                    <p className="text-slate-700 italic">"{latestRes.engineerNotes}"</p>
+                    <p className="text-slate-700 italic">&ldquo;{latestRes.engineerNotes}&rdquo;</p>
                   </div>
                 )}
               </div>
             </section>
 
-            {/* Customer Confirmation Proof Box */}
-            <section className="bg-emerald-50/70 border border-emerald-300 rounded p-5">
-              <div className="flex items-center gap-2 mb-3 border-b border-emerald-200 pb-2">
-                <span className="material-symbols-outlined text-emerald-700 text-xl">verified</span>
-                <h2 className="text-base font-bold text-emerald-900 tracking-tight uppercase">4. Customer Confirmation &amp; Verification</h2>
+            {/* Customer Confirmation / Status Box */}
+            <section className={`border rounded p-5 ${statusBannerBg}`}>
+              <div className="flex items-center justify-between mb-3 border-b pb-2">
+                <div className="flex items-center gap-2">
+                  <span className={`material-symbols-outlined text-xl ${ticket.status === 'CLOSED' ? 'text-emerald-700' : ticket.status === 'REOPENED' ? 'text-red-700' : 'text-amber-700'}`}>
+                    {ticket.status === 'CLOSED' ? 'verified' : ticket.status === 'REOPENED' ? 'replay' : 'pending_actions'}
+                  </span>
+                  <h2 className="text-base font-bold tracking-tight uppercase">
+                    4. Customer Verification &amp; Confirmation Status
+                  </h2>
+                </div>
+                <span className={`font-bold px-2.5 py-0.5 rounded text-xs uppercase ${statusBadgeColor}`}>
+                  {`STATUS: ${reportStatus}`}
+                </span>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                <div>
-                  <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider block">Closed By</span>
-                  <span className="font-semibold text-slate-900">{latestConf ? latestConf.closedBy : 'Customer (Verified)'}</span>
-                </div>
-                <div>
-                  <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider block">Verification Method</span>
-                  <span className="font-medium text-slate-900">{latestConf ? latestConf.verificationMethod : 'OTP'} (One-Time Password)</span>
-                </div>
-                <div>
-                  <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider block">Confirmation ID</span>
-                  <span className="font-mono font-bold text-primary-container">{confirmationCode}</span>
-                </div>
-                <div className="md:col-span-3 pt-2 border-t border-emerald-200/60 flex justify-between items-center text-xs text-emerald-900">
+
+              {ticket.status === 'CLOSED' && latestConf ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                   <div>
-                    <strong>Confirmed Date &amp; Time:</strong>{' '}
-                    {latestConf ? new Date(latestConf.confirmedAt).toLocaleString('en-IN') : new Date().toLocaleString('en-IN')}
+                    <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider block">Closed By</span>
+                    <span className="font-semibold text-slate-900">{latestConf.closedBy}</span>
                   </div>
-                  <div className="font-bold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded text-[11px]">
-                    STATUS: CUSTOMER CONFIRMED
+                  <div>
+                    <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider block">Verification Method</span>
+                    <span className="font-medium text-slate-900">{latestConf.verificationMethod} (One-Time Password)</span>
+                  </div>
+                  <div>
+                    <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider block">Confirmation ID</span>
+                    <span className="font-mono font-bold text-primary-container">{confirmationCode}</span>
+                  </div>
+                  <div className="md:col-span-3 pt-2 border-t border-emerald-200/60 text-xs text-emerald-900">
+                    <strong>Confirmed Date &amp; Time:</strong>{' '}
+                    {new Date(latestConf.confirmedAt).toLocaleString('en-IN')}
                   </div>
                 </div>
-              </div>
-              <p className="text-[11px] text-emerald-700 text-center mt-3 font-medium">
-                This document is electronically verified via customer OTP authentication. No physical signature required.
-              </p>
+              ) : ticket.status === 'REOPENED' ? (
+                <div className="space-y-3 text-sm">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <span className="text-xs font-semibold text-red-800 uppercase tracking-wider block">Reopened By</span>
+                      <span className="font-semibold text-slate-900">{latestConf?.closedBy || `Customer (${ticket.customer.name})`}</span>
+                    </div>
+                    <div>
+                      <span className="text-xs font-semibold text-red-800 uppercase tracking-wider block">Reopen Date</span>
+                      <span className="font-medium text-slate-900">
+                        {latestConf ? new Date(latestConf.confirmedAt).toLocaleString('en-IN') : 'N/A'}
+                      </span>
+                    </div>
+                  </div>
+                  {latestConf?.reopenReason && (
+                    <div className="bg-white/80 p-3 rounded border border-red-200 text-xs">
+                      <strong className="text-red-900 block mb-1">Customer Reopen Reason:</strong>
+                      <p className="text-slate-800">{latestConf.reopenReason}</p>
+                      {latestConf.reopenComments && (
+                        <p className="text-slate-600 mt-1 italic">{latestConf.reopenComments}</p>
+                      )}
+                    </div>
+                  )}
+                  <div className="text-xs font-mono text-slate-500">
+                    Confirmation Reference: {confirmationCode ?? 'Confirmation not available'}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-3 text-slate-600 text-sm">
+                  <p className="font-semibold text-slate-800">Confirmation not available</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    This ticket is currently in <strong>{ticket.status}</strong> status. Digital OTP sign-off will be generated upon customer confirmation.
+                  </p>
+                </div>
+              )}
             </section>
           </div>
 
           {/* Footer */}
           <div className="p-6 bg-slate-50 border-t border-border-subtle flex justify-between items-center text-xs text-slate-500">
             <div>
-              <strong>AIT World / AIT Smart Automation</strong> • Website: https://aitworld.co.in/
+              <strong>AIT WORLD AUTOMATION</strong> • customer service portal • Website: https://aitworld.co.in/
             </div>
             <div>Page 1 of 1</div>
           </div>

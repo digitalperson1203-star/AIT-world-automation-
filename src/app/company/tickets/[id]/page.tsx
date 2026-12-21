@@ -1,10 +1,13 @@
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
+import { requirePageSession } from '@/lib/auth-guard';
 
 export const revalidate = 0;
 
-export default async function CompanyTicketDetailPage({ params }: { params: { id: string } }) {
+export default async function CompanyTicketDetailPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+  const params = await pendingParams;
+  await requirePageSession('company');
   const { id } = params;
 
   const ticket = await prisma.ticket.findFirst({
@@ -175,7 +178,7 @@ export default async function CompanyTicketDetailPage({ params }: { params: { id
                   <div>
                     <span className="text-xs font-semibold text-text-secondary uppercase block mb-1">Engineer Notes</span>
                     <p className="italic text-text-secondary bg-slate-50 p-2.5 rounded border border-border-subtle">
-                      "{latestRes.engineerNotes}"
+                      &ldquo;{latestRes.engineerNotes}&rdquo;
                     </p>
                   </div>
                 )}

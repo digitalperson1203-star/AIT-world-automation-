@@ -7,27 +7,32 @@
 # testing
 /coverage
 
-# next.js
+# next.js build outputs
 /.next/
 /out/
 
 # production
 /build
+/dist
 
 # misc
 .DS_Store
 *.pem
 Thumbs.db
 
-# debug
+# debug logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# local env files
-.env*.local
+# local env files (NEVER commit secrets or real env files)
 .env
+.env.local
+.env.development
+.env.test
+.env.production
+.env*.local
 
 # vercel
 .vercel
@@ -36,9 +41,24 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# SQLite database files
+# local databases (NEVER commit production or dev databases)
 prisma/*.db
 prisma/*.db-journal
+*.db
+*.db-journal
+
+# scratch test scripts & temporary artifacts
+scratch/
+
+# user file uploads
+/uploads/*
+!/uploads/.gitkeep
 
 # archives
 *.zip
+*.tar.gz
+*.tgz
+
+/_baseline/
+.env.*
+!.env*.example

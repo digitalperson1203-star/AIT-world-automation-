@@ -1,12 +1,22 @@
 import React from 'react';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
+import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
 
 export const revalidate = 0;
 
 export default async function EngineerDashboardPage() {
-  // Demo active engineer: Raj Kumar (eng-1)
-  const engineerId = 'eng-1';
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const session = sessionCookie ? await verifySession(sessionCookie) : null;
+
+  if (!session || (session.role !== 'engineer' && session.role !== 'company')) {
+    redirect('/login');
+  }
+
+  const engineerId = session.id;
 
   const engineer = await prisma.engineer.findUnique({
     where: { id: engineerId },

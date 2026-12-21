@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 
-export default function CustomerTicketReviewPage({ params }: { params: { id: string } }) {
+export default function CustomerTicketReviewPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+  const params = React.use(pendingParams);
   const { id } = params;
 
   const [ticket, setTicket] = useState<any>(null);
@@ -25,23 +26,24 @@ export default function CustomerTicketReviewPage({ params }: { params: { id: str
   const [reopenComments, setReopenComments] = useState('');
   const [submittingReopen, setSubmittingReopen] = useState(false);
 
-  const fetchTicket = async () => {
-    try {
-      const res = await fetch(`/api/tickets/${id}`);
-      const data = await res.json();
-      if (data.success) {
-        setTicket(data.ticket);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
-    fetchTicket();
-  }, [id]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const res = await fetch('/api/tickets/' + encodeURIComponent(id), { signal });
+        const data = await res.json();
+        if (!signal.aborted) setTicket(data.success ? data.ticket : null);
+      } catch (error) {
+        if (!signal.aborted) console.error(error);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [id, revision]);
 
   const handleSendCloseOtp = async () => {
     if (!closeConfirmedCheckbox) {
@@ -56,7 +58,7 @@ export default function CustomerTicketReviewPage({ params }: { params: { id: str
       });
       const data = await res.json();
       if (data.success) {
-        setCloseDevOtp(data.devOtp || '123456');
+        setCloseDevOtp(data.devOtp || null);
         setCloseOtpSent(true);
       }
     } catch (err) {
@@ -81,7 +83,7 @@ export default function CustomerTicketReviewPage({ params }: { params: { id: str
       const data = await res.json();
       if (data.success) {
         setShowCloseModal(false);
-        fetchTicket();
+        setRevision(value => value + 1);
       } else {
         alert(data.message || 'Verification failed');
       }
@@ -109,7 +111,7 @@ export default function CustomerTicketReviewPage({ params }: { params: { id: str
       const data = await res.json();
       if (data.success) {
         setShowReopenModal(false);
-        fetchTicket();
+        setRevision(value => value + 1);
       } else {
         alert(data.message || 'Failed to reopen ticket');
       }
@@ -263,7 +265,7 @@ export default function CustomerTicketReviewPage({ params }: { params: { id: str
               <div>
                 <span className="text-xs font-semibold text-text-secondary uppercase block mb-1">Engineer Notes</span>
                 <div className="italic text-text-secondary bg-slate-50 p-2.5 rounded border border-border-subtle">
-                  "{latestRes.engineerNotes}"
+                  &ldquo;{latestRes.engineerNotes}&rdquo;
                 </div>
               </div>
             )}
@@ -278,7 +280,7 @@ export default function CustomerTicketReviewPage({ params }: { params: { id: str
             <span className="material-symbols-outlined text-amber-800 text-3xl">help</span>
             <h3 className="text-lg font-bold text-amber-950">Has your service issue been resolved?</h3>
             <p className="text-xs text-amber-900 max-w-lg mx-auto">
-              Please review the engineer's service report above and confirm if the service has been completed satisfactorily.
+              Please review the engineer&apos;s service report above and confirm if the service has been completed satisfactorily.
             </p>
           </div>
 

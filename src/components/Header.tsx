@@ -42,7 +42,7 @@ export default function Header() {
     else if (newRole === 'customer') router.push('/customer');
   };
 
-  const isDevMode = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'true';
+  const isDevMode = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'true';
 
   return (
     <header className="bg-white border-b border-border-subtle sticky top-0 z-40">
@@ -87,16 +87,18 @@ export default function Header() {
         <div className="flex justify-between items-center h-16">
           {/* Brand Logo & Title */}
           <div className="flex items-center gap-3">
-            <Link href={role === 'company' ? '/company' : role === 'engineer' ? '/engineer' : '/customer'} className="flex items-center gap-2">
-              <div className="w-9 h-9 bg-primary-container text-white font-bold text-lg flex items-center justify-center rounded">
-                AIT
-              </div>
+            <Link href={role === 'company' ? '/company' : role === 'engineer' ? '/engineer' : '/customer'} className="flex items-center gap-3 group">
+              <img
+                src="/logo.png"
+                alt="AIT WORLD AUTOMATION Logo"
+                className="h-10 w-auto object-contain transition-transform group-hover:scale-105"
+              />
               <div>
-                <div className="font-bold text-text-primary text-base leading-tight tracking-tight uppercase">
-                  AIT Service Portal
+                <div className="font-extrabold text-text-primary text-sm sm:text-base leading-tight tracking-tight uppercase">
+                  AIT WORLD AUTOMATION
                 </div>
-                <div className="text-xs text-text-secondary font-normal">
-                  Customer Service &amp; Support
+                <div className="text-xs text-text-secondary font-medium">
+                  customer service portal
                 </div>
               </div>
             </Link>
@@ -168,7 +170,7 @@ export default function Header() {
             )}
           </nav>
 
-          {/* Action CTA / Sync Badge */}
+          {/* Action CTA / Sync Badge & Logout */}
           <div className="flex items-center gap-3">
             {role === 'company' && (
               <div className="flex items-center gap-2">
@@ -184,11 +186,24 @@ export default function Header() {
                 </Link>
               </div>
             )}
-            {role === 'customer' && (
-              <Link href="/customer/login" className="btn-secondary text-xs">
-                Switch Customer
-              </Link>
-            )}
+
+            {/* Sign Out button */}
+            <button
+              onClick={async () => {
+                try {
+                  await fetch('/api/auth/logout', { method: 'POST' });
+                  router.push('/login');
+                  router.refresh();
+                } catch (e) {
+                  router.push('/login');
+                }
+              }}
+              className="text-xs font-semibold text-slate-500 hover:text-red-700 p-2 rounded hover:bg-slate-100 flex items-center gap-1 transition-colors border border-slate-200"
+              title="Sign Out"
+            >
+              <span className="material-symbols-outlined text-base">logout</span>
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
           </div>
         </div>
       </div>

@@ -1,25 +1,19 @@
-'use client';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useRole } from '@/context/RoleContext';
+export const revalidate = 0;
 
-export default function HomePage() {
-  const { role } = useRole();
-  const router = useRouter();
+export default async function HomePage() {
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const session = sessionCookie ? await verifySession(sessionCookie) : null;
 
-  useEffect(() => {
-    if (role === 'company') router.push('/company');
-    else if (role === 'engineer') router.push('/engineer');
-    else if (role === 'customer') router.push('/customer');
-  }, [role, router]);
+  if (session) {
+    if (session.role === 'company') redirect('/company');
+    if (session.role === 'engineer') redirect('/engineer');
+    if (session.role === 'customer') redirect('/customer');
+  }
 
-  return (
-    <div className="flex items-center justify-center min-h-[60vh]">
-      <div className="text-center">
-        <div className="w-12 h-12 border-4 border-primary-container border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-sm font-medium text-text-secondary">Loading AIT Service Portal...</p>
-      </div>
-    </div>
-  );
+  redirect('/login');
 }

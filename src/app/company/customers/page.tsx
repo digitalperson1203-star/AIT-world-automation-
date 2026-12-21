@@ -30,24 +30,24 @@ export default function CustomerManagementPage() {
   const [submitting, setSubmitting] = useState(false);
   const [createdCustomer, setCreatedCustomer] = useState<Customer | null>(null);
 
-  const fetchCustomers = async (query = '') => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/customers?query=${encodeURIComponent(query)}`);
-      const data = await res.json();
-      if (data.success) {
-        setCustomers(data.customers);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
-    fetchCustomers(searchQuery);
-  }, [searchQuery]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const res = await fetch('/api/customers?query=' + encodeURIComponent(searchQuery), { signal });
+        const data = await res.json();
+        if (!signal.aborted && data.success) setCustomers(data.customers);
+      } catch (error) {
+        if (!signal.aborted) console.error(error);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [searchQuery, refresh]);
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +61,7 @@ export default function CustomerManagementPage() {
       const data = await res.json();
       if (data.success) {
         setCreatedCustomer(data.customer);
-        fetchCustomers();
+        setRefresh(value => value + 1);
       } else {
         alert(data.message || 'Failed to create customer');
       }
@@ -105,7 +105,7 @@ export default function CustomerManagementPage() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setLoading(true); setSearchQuery(e.target.value); }}
             placeholder="Search by Customer ID (e.g. CUS-000124), Company Name, Mobile, Email, or Ticket ID..."
             className="w-full pl-10 pr-4 py-2 border border-border-subtle rounded-md text-sm focus:outline-none focus:border-primary-container"
           />
@@ -136,7 +136,7 @@ export default function CustomerManagementPage() {
               ) : customers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8 text-slate-500 text-sm">
-                    No customers found matching "{searchQuery}".
+                    No customers found matching &quot;{searchQuery}&quot;.
                   </td>
                 </tr>
               ) : (

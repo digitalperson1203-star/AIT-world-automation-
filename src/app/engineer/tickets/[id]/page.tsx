@@ -4,7 +4,8 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-export default function EngineerServiceResolutionPage({ params }: { params: { id: string } }) {
+export default function EngineerServiceResolutionPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+  const params = React.use(pendingParams);
   const { id } = params;
   const router = useRouter();
 
@@ -18,6 +19,28 @@ export default function EngineerServiceResolutionPage({ params }: { params: { id
   const [engineerNotes, setEngineerNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [startingWork, setStartingWork] = useState(false);
+
+  const handleStartWork = async () => {
+    setStartingWork(true);
+    try {
+      const res = await fetch(`/api/tickets/${id}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTicket(data.ticket);
+      } else {
+        alert(data.error || data.message || 'Failed to start ticket');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Network error while starting ticket');
+    } finally {
+      setStartingWork(false);
+    }
+  };
 
   useEffect(() => {
     async function loadTicket() {
@@ -159,6 +182,29 @@ export default function EngineerServiceResolutionPage({ params }: { params: { id
           </div>
         </div>
       </div>
+
+      {/* Start Work Banner for ASSIGNED or REOPENED status */}
+      {(ticket.status === 'ASSIGNED' || ticket.status === 'REOPENED') && (
+        <div className="card-container bg-blue-50/80 border border-blue-300 p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-blue-900 text-base flex items-center gap-2">
+              <span className="material-symbols-outlined text-blue-700">play_circle</span>
+              Ready to begin diagnostics or service?
+            </h3>
+            <p className="text-xs text-blue-800 mt-1">
+              Ticket is currently <strong>{ticket.status}</strong>. Start work to move this ticket to <strong>IN PROGRESS</strong> before submitting resolution details.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={startingWork}
+            onClick={handleStartWork}
+            className="btn-primary whitespace-nowrap px-5 py-2.5 shadow-sm"
+          >
+            {startingWork ? 'Starting...' : 'Start Work (IN PROGRESS) →'}
+          </button>
+        </div>
+      )}
 
       {/* Engineer Service Resolution Form */}
       {submittedSuccess || ticket.status === 'AWAITING_CUSTOMER' ? (

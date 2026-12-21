@@ -1,11 +1,16 @@
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
+import { requirePageSession } from '@/lib/auth-guard';
+import { ticketStatusSchema } from '@/lib/validations';
 
 export const revalidate = 0;
 
-export default async function CompanyTicketsPage({ searchParams }: { searchParams: { status?: string; query?: string } }) {
-  const statusFilter = searchParams.status;
+export default async function CompanyTicketsPage({ searchParams: pendingParams }: { searchParams: Promise<{ status?: string; query?: string }> }) {
+  const searchParams = await pendingParams;
+  await requirePageSession('company');
+  const parsedStatus = searchParams.status ? ticketStatusSchema.safeParse(searchParams.status) : null;
+  const statusFilter = parsedStatus?.success ? parsedStatus.data : undefined;
   const query = searchParams.query?.trim();
 
   const where: any = {};

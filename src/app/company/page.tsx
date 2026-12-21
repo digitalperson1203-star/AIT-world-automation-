@@ -1,10 +1,12 @@
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
+import { requirePageSession } from '@/lib/auth-guard';
 
 export const revalidate = 0;
 
 export default async function CompanyDashboardPage() {
+  await requirePageSession('company');
   const totalCustomers = await prisma.customer.count();
   const openTickets = await prisma.ticket.count({
     where: { status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED'] } },
@@ -31,7 +33,7 @@ export default async function CompanyDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-subtle pb-4">
         <div>
           <h1 className="text-2xl font-bold text-text-primary tracking-tight">Company Dashboard</h1>
-          <p className="text-sm text-text-secondary">AIT Service Portal operational overview and ticket dispatch</p>
+          <p className="text-sm text-text-secondary">AIT WORLD AUTOMATION customer service portal operational overview and ticket dispatch</p>
         </div>
         <div className="flex items-center gap-3">
           <Link href="/company/customers" className="btn-secondary">

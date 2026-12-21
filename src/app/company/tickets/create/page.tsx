@@ -38,6 +38,30 @@ function CreateTicketForm() {
   const [submitting, setSubmitting] = useState(false);
 
   const [createdTicket, setCreatedTicket] = useState<any>(null);
+  const [notifSending, setNotifSending] = useState(false);
+  const [notifResult, setNotifResult] = useState<{ success: boolean; message: string } | null>(null);
+
+  const handleSendNotification = async () => {
+    if (!createdTicket) return;
+    setNotifSending(true);
+    setNotifResult(null);
+    try {
+      const res = await fetch('/api/notifications/ticket-created', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId: createdTicket.id }),
+      });
+      const data = await res.json();
+      setNotifResult(data);
+    } catch (err: any) {
+      setNotifResult({
+        success: false,
+        message: 'Failed to dispatch notification request.',
+      });
+    } finally {
+      setNotifSending(false);
+    }
+  };
 
   useEffect(() => {
     async function loadData() {
@@ -131,13 +155,26 @@ function CreateTicketForm() {
             </div>
           </div>
 
+          {notifResult && (
+            <div
+              className={`p-3 rounded text-xs font-medium text-left ${
+                notifResult.success
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+              }`}
+            >
+              <strong>{notifResult.success ? '✓ Dispatched:' : '⚠️ Notice:'}</strong> {notifResult.message}
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
             <button
-              onClick={() => alert(`Simulated notification sent to customer ${createdTicket.customer.email}`)}
+              onClick={handleSendNotification}
+              disabled={notifSending}
               className="btn-secondary"
             >
               <span className="material-symbols-outlined text-base">notifications_active</span>
-              Send Customer Notification
+              {notifSending ? 'Dispatching Notification...' : 'Send Customer Notification'}
             </button>
             <Link href={`/company/tickets/${createdTicket.id}`} className="btn-primary">
               View Ticket Details

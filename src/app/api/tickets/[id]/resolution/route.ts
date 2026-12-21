@@ -1,16 +1,46 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { syncTicketToGoogleSheets } from '@/lib/sheets-service';
+import {
+  requireSession,
+  requireRole,
+  requireAssignedEngineer,
+  transitionTicketStatusCas,
+  verifyAllowedTransition,
+  verifyRequestOrigin,
+} from '@/lib/auth-guard';
+import { submitResolutionSchema, ticketIdentifierSchema } from '@/lib/validations';
+import { parseJsonWithLimit } from '@/lib/payload-guard';
+import { recordAuditLog } from '@/lib/audit-service';
+import { getClientIp } from '@/lib/security-audit';
+import { serializeTicketByRole } from '@/lib/ticket-dto';
+import { logger } from '@/lib/logger';
+import { handleApiError, HttpError } from '@/lib/api-error';
 
-export async function POST(request: Request, { params }: { params: { id: string } }) {
+export async function POST(request: Request, { params: pendingParams }: { params: Promise<{ id: string }> }) {
+  const params = await pendingParams;
   try {
-    const { id } = params;
-    const body = await request.json();
-    const { diagnosis, workPerformed, partsUsed, engineerNotes, attachments } = body;
+    verifyRequestOrigin(request);
+    const session = await requireSession(request);
+    const ip = getClientIp(request);
 
-    if (!diagnosis || !workPerformed) {
-      return NextResponse.json({ success: false, message: 'Diagnosis and Work Performed are required fields.' }, { status: 400 });
+    // Only engineers and company admin may submit resolutions
+    requireRole(['engineer', 'company'], session);
+
+    const idParse = ticketIdentifierSchema.safeParse(params.id);
+    if (!idParse.success) {
+      throw new HttpError(400, 'Invalid ticket identifier.');
     }
+    const id = idParse.data;
+
+    const body = await parseJsonWithLimit(request);
+
+    const parseResult = submitResolutionSchema.safeParse(body);
+    if (!parseResult.success) {
+      throw new HttpError(400, parseResult.error.issues[0]?.message || 'Invalid resolution payload');
+    }
+
+    const { diagnosis, workPerformed, partsUsed, engineerNotes, attachments } = parseResult.data;
 
     const ticket = await prisma.ticket.findFirst({
       where: {
@@ -20,50 +50,76 @@ export async function POST(request: Request, { params }: { params: { id: string 
     });
 
     if (!ticket) {
-      return NextResponse.json({ success: false, message: 'Ticket not found' }, { status: 404 });
+      throw new HttpError(404, 'Ticket not found.');
     }
 
-    // Create Service Resolution Record
-    const resolution = await prisma.serviceResolution.create({
-      data: {
+    // Role-based authorization: verify assigned engineer
+    requireAssignedEngineer(ticket, session);
+
+    // Require ticket status to be IN_PROGRESS
+    if (ticket.status !== 'IN_PROGRESS') {
+      throw new HttpError(409, 'Ticket must be in progress to submit resolution.');
+    }
+
+    // Enforce State Machine: Submitting resolution moves ticket from IN_PROGRESS to AWAITING_CUSTOMER
+    verifyAllowedTransition(ticket.status, 'AWAITING_CUSTOMER', session.role);
+
+    // Atomic transaction: CAS Ticket Update + Resolution + Tamper-Aware Audit Log
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedTicket = await transitionTicketStatusCas(tx, {
         ticketId: ticket.id,
-        diagnosis,
-        workPerformed,
-        partsUsed: partsUsed || '',
-        engineerNotes: engineerNotes || '',
-        attachmentsJson: attachments ? JSON.stringify(attachments) : null,
-      },
+        expectedStatus: ticket.status,
+        targetStatus: 'AWAITING_CUSTOMER',
+        role: session.role,
+      });
+
+      const resolution = await tx.serviceResolution.create({
+        data: {
+          ticketId: ticket.id,
+          diagnosis,
+          workPerformed,
+          partsUsed: partsUsed || '',
+          engineerNotes: engineerNotes || '',
+          attachmentsJson: attachments ? JSON.stringify(attachments) : null,
+        },
+      });
+
+      await recordAuditLog(
+        {
+          ticketId: ticket.id,
+          action: 'Resolution Submitted',
+          actor: `${session.role.toUpperCase()} (${session.name || session.id})`,
+          details: 'Submitted service diagnosis and work performed. Status changed to AWAITING_CUSTOMER.',
+          resource: `Ticket:${ticket.ticketNumber}`,
+          beforeState: 'IN_PROGRESS',
+          afterState: 'AWAITING_CUSTOMER',
+          reason: 'Service completed. Pending customer OTP verification.',
+          ip,
+        },
+        tx
+      );
+
+      return { resolution, updatedTicket };
     });
 
-    // Update Ticket Status to AWAITING_CUSTOMER
-    const updatedTicket = await prisma.ticket.update({
-      where: { id: ticket.id },
-      data: {
-        status: 'AWAITING_CUSTOMER',
-      },
+    // Structured server log for business event
+    logger.event('ticket_resolution_submitted', {
+      ticketId: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      actorId: session.id,
+      role: session.role,
     });
 
-    // Create Audit Log
-    await prisma.auditLog.create({
-      data: {
-        ticketId: ticket.id,
-        action: 'Resolution Submitted',
-        actor: ticket.engineer ? `Engineer (${ticket.engineer.name})` : 'Engineer',
-        details: 'Submitted service diagnosis and work performed. Status changed to AWAITING_CUSTOMER',
-      },
-    });
-
-    // Trigger Google Sheets sync
-    syncTicketToGoogleSheets(ticket.id).catch((err) => console.error('Sheets sync error:', err));
+    // Background sync to Google Sheets
+    syncTicketToGoogleSheets(ticket.id).catch((err) => logger.error('Sheets sync error in resolution', { error: err }));
 
     return NextResponse.json({
       success: true,
       message: 'Resolution submitted successfully. Waiting for customer confirmation.',
-      resolution,
-      ticket: updatedTicket,
+      resolution: result.resolution,
+      ticket: serializeTicketByRole(result.updatedTicket, session.role),
     });
   } catch (error: any) {
-    console.error('Resolution API Error:', error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return handleApiError(error, 'Resolution API');
   }
 }

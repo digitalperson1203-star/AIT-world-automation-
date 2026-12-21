@@ -1,9 +1,11 @@
 import React from 'react';
 import { prisma } from '@/lib/prisma';
+import { requirePageSession } from '@/lib/auth-guard';
 
 export const revalidate = 0;
 
 export default async function EngineersPage() {
+  await requirePageSession('company');
   const engineers = await prisma.engineer.findMany({
     include: {
       tickets: {
