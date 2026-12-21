@@ -1,5 +1,5 @@
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -13,7 +13,7 @@ model Customer {
   name         String
   companyName  String
   mobile       String
-  email        String
+  email        String   @unique
   address      String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -22,6 +22,7 @@ model Customer {
   @@index([customerCode])
   @@index([email])
   @@index([mobile])
+  @@index([createdAt])
 }
 
 model Engineer {
@@ -30,6 +31,7 @@ model Engineer {
   email          String   @unique
   mobile         String
   specialization String
+  pinHash        String?  // Individually assigned hashed PIN / password
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   tickets        Ticket[]
@@ -50,16 +52,25 @@ model Ticket {
   engineer           Engineer?              @relation(fields: [engineerId], references: [id], onDelete: SetNull)
   visitDate          String?
   status             String                 @default("NEW") // NEW, ASSIGNED, IN_PROGRESS, AWAITING_CUSTOMER, CLOSED, REOPENED
+  // Google Sheets Asynchronous Sync Tracking
+  sheetSyncStatus    String                 @default("NOT_CONFIGURED") // NOT_CONFIGURED, PENDING, SYNCED, FAILED
+  sheetSyncAttempts  Int                    @default(0)
+  sheetLastSyncAt    DateTime?
+  sheetLastSyncError String?
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
   resolutions        ServiceResolution[]
   confirmations      CustomerConfirmation[]
   auditLogs          AuditLog[]
+  attachments        Attachment[]
 
   @@index([customerId])
   @@index([engineerId])
   @@index([status])
   @@index([ticketNumber])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([status, createdAt])
 }
 
 model ServiceResolution {
@@ -81,41 +92,58 @@ model CustomerConfirmation {
   id                 String   @id @default(cuid())
   ticketId           String
   ticket          Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  confirmationCode   String   @unique // Unique Confirmation ID e.g. CNF-2026-00125-8742
-  closedBy           String   @default("Customer")
-  verificationMethod String   @default("OTP")
-  actionType         String   @default("CLOSED") // CLOSED or REOPENED
-  reopenReason       String?
-  reopenComments     String?
-  confirmedAt        DateTime @default(now())
+  confirmationCode      String    @unique // Unique Confirmation ID e.g. CNF-2026-00125-8742
+  verificationToken     String?   @unique // Cryptographically secure 256-bit hex token (Item 75)
+  tokenHash             String?   @unique // SHA-256 hash of verification token
+  tokenRevokedAt        DateTime?         // Timestamp if revoked (Item 76)
+  tokenRevocationReason String?           // Explanation for token revocation
+  closedBy              String    @default("Customer")
+  verificationMethod    String    @default("OTP")
+  actionType            String    @default("CLOSED") // CLOSED or REOPENED
+  reopenReason          String?
+  reopenComments        String?
+  confirmedAt           DateTime  @default(now())
 
   @@index([ticketId])
   @@index([confirmationCode])
+  @@index([verificationToken])
+  @@index([tokenHash])
   @@index([confirmedAt])
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  ticketId  String?
-  ticket    Ticket?  @relation(fields: [ticketId], references: [id], onDelete: SetNull)
-  action    String
-  actor     String
-  details   String?
-  timestamp DateTime @default(now())
+  id          String   @id @default(cuid())
+  ticketId    String?
+  ticket      Ticket?  @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  action      String
+  actor       String
+  details     String?
+  resource    String?  // e.g. "Ticket:TKT-2026-00125" or "Customer:CUS-000124"
+  beforeState String?  // Snapshot or state before change
+  afterState  String?  // Snapshot or state after change
+  reason      String?  // Reason for state change / action
+  ip          String?  // Client IP address
+  prevHash    String?  // Cryptographic hash of preceding audit entry
+  hash        String?  // Cryptographic SHA-256 tamper-evident hash of this record
+  timestamp   DateTime @default(now())
 
   @@index([ticketId])
   @@index([timestamp])
+  @@index([resource])
+  @@index([hash])
 }
 
 model OtpStore {
   id        String   @id @default(cuid())
   target    String // Customer Code or Email
   otpHash   String // Hashed OTP code for security
+  attempts  Int      @default(0) // Failed attempt counter
   expiresAt DateTime
   createdAt DateTime @default(now())
 
   @@index([target])
   @@index([expiresAt])
+  @@index([target, createdAt])
 }
 
 model UserAccount {
@@ -131,3 +159,70 @@ model UserAccount {
   @@index([email])
   @@index([role])
 }
+
+model SequenceCounter {
+  name      String   @id // e.g. "ticket-2026", "customer"
+  lastValue Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model Attachment {
+  content        Bytes?
+  id             String    @id @default(cuid())
+  filename       String    @unique
+  originalName   String
+  mimeType       String
+  size           Int
+  ticketId       String?
+  ticket         Ticket?   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  uploadedById   String
+  uploadedByRole String
+  createdAt      DateTime  @default(now())
+
+  @@index([ticketId])
+  @@index([filename])
+}
+
+model SecurityAuditLog {
+  id        String   @id @default(cuid())
+  event     String   // LOGIN_SUCCESS, LOGIN_FAILURE, OTP_REQUESTED, OTP_FAILURE, OTP_SUCCESS, UNAUTHORIZED_ACCESS_ATTEMPT, FORBIDDEN_ACCESS_ATTEMPT
+  actor     String?
+  role      String?
+  ip        String?
+  userAgent String?
+  resource  String?
+  details   String?
+  timestamp DateTime @default(now())
+
+  @@index([event])
+  @@index([ip])
+  @@index([timestamp])
+}
+
+model LoginAttempt {
+  id          String    @id @default(cuid())
+  key         String    @unique // e.g. "ip:127.0.0.1" or "user:admin@aitworld.co.in"
+  attempts    Int       @default(1)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now())
+
+  @@index([lockedUntil])
+}
+
+model SessionRecord {
+  id        String    @id @default(cuid())
+  sessionId String    @unique
+  userId    String
+  role      String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([tokenHash])
+}
+
+
+

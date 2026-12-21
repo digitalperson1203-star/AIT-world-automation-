@@ -1,10 +1,13 @@
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
+import { requirePageSession } from '@/lib/auth-guard';
 
 export const revalidate = 0;
 
-export default async function CustomerDetailPage({ params }: { params: { id: string } }) {
+export default async function CustomerDetailPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+  const params = await pendingParams;
+  await requirePageSession('company');
   const { id } = params;
 
   const customer = await prisma.customer.findFirst({

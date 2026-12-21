@@ -7,7 +7,7 @@ const ALLOWED_TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
   ASSIGNED: ['IN_PROGRESS', 'AWAITING_CUSTOMER'],
   IN_PROGRESS: ['AWAITING_CUSTOMER'],
   AWAITING_CUSTOMER: ['CLOSED', 'REOPENED'],
-  CLOSED: [], // Cannot transition directly out of closed without administrative override
+  CLOSED: ['REOPENED'], // Customer can reopen closed ticket if problem persists
   REOPENED: ['IN_PROGRESS', 'AWAITING_CUSTOMER'],
 };
 
@@ -42,10 +42,16 @@ export function canTransitionTicketStatus(
   }
 
   if (actorRole === 'customer') {
-    if (currentStatus !== 'AWAITING_CUSTOMER') {
+    if (currentStatus !== 'AWAITING_CUSTOMER' && currentStatus !== 'CLOSED') {
       return {
         allowed: false,
-        reason: 'Customers can only take actions on tickets that are in AWAITING_CUSTOMER status.',
+        reason: 'Customers can only take actions on tickets in AWAITING_CUSTOMER or CLOSED status.',
+      };
+    }
+    if (currentStatus === 'CLOSED' && targetStatus !== 'REOPENED') {
+      return {
+        allowed: false,
+        reason: 'A closed ticket can only be reopened.',
       };
     }
     if (targetStatus !== 'CLOSED' && targetStatus !== 'REOPENED') {

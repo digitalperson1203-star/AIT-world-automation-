@@ -4,8 +4,8 @@ import { RoleProvider } from '@/context/RoleContext';
 import Header from '@/components/Header';
 
 export const metadata: Metadata = {
-  title: 'AIT Service Portal - Customer Service & Support',
-  description: 'Operational customer service ticket portal for AIT World / AIT Smart Automation.',
+  title: 'AIT WORLD AUTOMATION - Customer Service Portal',
+  description: 'Customer service portal for AIT WORLD AUTOMATION.',
 };
 
 export default function RootLayout({
@@ -24,14 +24,14 @@ export default function RootLayout({
           <footer className="bg-white border-t border-border-subtle py-4 mt-12 text-center text-xs text-text-secondary">
             <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-2">
               <div>
-                © {new Date().getFullYear()} <strong>AIT World / AIT Smart Automation</strong>. All rights reserved.
+                © {new Date().getFullYear()} <strong>AIT WORLD AUTOMATION</strong>. All rights reserved.
               </div>
               <div className="flex gap-4">
                 <a href="https://aitworld.co.in/" target="_blank" rel="noreferrer" className="hover:underline">
                   Company Website
                 </a>
                 <span>•</span>
-                <span>Customer Support Portal</span>
+                <span>Customer Service Portal</span>
               </div>
             </div>
           </footer>

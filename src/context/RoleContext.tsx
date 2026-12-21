@@ -21,10 +21,16 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [activeEngineerId, setActiveEngineerId] = useState<string>('eng-1'); // Raj Kumar
 
   useEffect(() => {
-    const savedRole = localStorage.getItem('ait_user_role') as UserRole;
-    if (savedRole) {
-      setRoleState(savedRole);
-    }
+    const syncRole = () => {
+      const saved = localStorage.getItem('ait_user_role');
+      setRoleState(saved === 'customer' || saved === 'engineer' ? saved : 'company');
+    };
+    const frame = requestAnimationFrame(syncRole);
+    window.addEventListener('storage', syncRole);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('storage', syncRole);
+    };
   }, []);
 
   const setRole = (newRole: UserRole) => {

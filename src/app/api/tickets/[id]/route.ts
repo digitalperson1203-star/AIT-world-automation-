@@ -1,9 +1,21 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireSession, requireTicketAccess } from '@/lib/auth-guard';
+import { ticketIdentifierSchema } from '@/lib/validations';
+import { serializeTicketByRole } from '@/lib/ticket-dto';
+import { handleApiError, HttpError } from '@/lib/api-error';
 
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, { params: pendingParams }: { params: Promise<{ id: string }> }) {
+  const params = await pendingParams;
   try {
-    const { id } = params;
+    const session = await requireSession(request);
+
+    // Validate ID param format
+    const idParse = ticketIdentifierSchema.safeParse(params.id);
+    if (!idParse.success) {
+      throw new HttpError(400, 'Invalid ticket identifier.');
+    }
+    const id = idParse.data;
 
     const ticket = await prisma.ticket.findFirst({
       where: {
@@ -22,12 +34,17 @@ export async function GET(request: Request, { params }: { params: { id: string }
     });
 
     if (!ticket) {
-      return NextResponse.json({ success: false, message: 'Ticket not found' }, { status: 404 });
+      throw new HttpError(404, 'Ticket not found.');
     }
 
-    return NextResponse.json({ success: true, ticket });
+    // Cross-Tenant Authorization Guard
+    requireTicketAccess(ticket, session);
+
+    // Minimize customer data with explicit DTO
+    const serializedTicket = serializeTicketByRole(ticket, session.role);
+
+    return NextResponse.json({ success: true, ticket: serializedTicket });
   } catch (error: any) {
-    console.error('Ticket Detail GET Error:', error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return handleApiError(error, 'Ticket Detail GET');
   }
 }

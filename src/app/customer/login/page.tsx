@@ -8,8 +8,10 @@ export default function CustomerLoginPage() {
   const router = useRouter();
   const { setRole, setActiveCustomerId } = useRole();
 
+  const isDevMode = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'true';
+
   const [step, setStep] = useState<'input' | 'otp'>('input');
-  const [target, setTarget] = useState('CUS-000124');
+  const [target, setTarget] = useState(isDevMode ? 'CUS-000124' : '');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [devOtp, setDevOtp] = useState<string | null>(null);
@@ -26,7 +28,7 @@ export default function CustomerLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setDevOtp(data.devOtp || '123456');
+        setDevOtp(data.devOtp || null);
         setStep('otp');
       } else {
         alert(data.message || 'Failed to send OTP');
@@ -52,7 +54,9 @@ export default function CustomerLoginPage() {
       const data = await res.json();
       if (data.success) {
         setRole('customer');
-        setActiveCustomerId('cus-1'); // Default demo customer
+        if (data.customer?.id) {
+          setActiveCustomerId(data.customer.id);
+        }
         router.push('/customer');
       } else {
         alert(data.message || 'Invalid OTP code');
@@ -70,13 +74,15 @@ export default function CustomerLoginPage() {
       <div className="card-container max-w-md w-full bg-white p-8 space-y-6 shadow-md border border-border-subtle">
         {/* Header Branding */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 bg-primary-container text-white font-bold text-xl flex items-center justify-center rounded mx-auto">
-            AIT
-          </div>
-          <h1 className="text-xl font-bold text-text-primary tracking-tight uppercase">
-            AIT SERVICE PORTAL
+          <img
+            src="/logo.png"
+            alt="AIT WORLD AUTOMATION Logo"
+            className="h-16 w-auto mx-auto object-contain drop-shadow-sm"
+          />
+          <h1 className="text-xl font-extrabold text-text-primary tracking-tight uppercase">
+            AIT WORLD AUTOMATION
           </h1>
-          <p className="text-xs text-text-secondary">Passwordless Customer Verification &amp; Access</p>
+          <p className="text-xs text-text-secondary font-medium">customer service portal</p>
         </div>
 
         {step === 'input' ? (
@@ -102,9 +108,11 @@ export default function CustomerLoginPage() {
               {loading ? 'Sending Verification Code...' : 'Continue with OTP →'}
             </button>
 
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600">
-              💡 <strong>Demo Quick Tip:</strong> Click Continue to test passwordless login for customer <strong>ABC Industries (CUS-000124)</strong>.
-            </div>
+            {isDevMode && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600">
+                💡 <strong>Demo Quick Tip:</strong> Click Continue to test passwordless login for customer <strong>ABC Industries (CUS-000124)</strong>.
+              </div>
+            )}
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
