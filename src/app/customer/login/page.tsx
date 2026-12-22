@@ -2,16 +2,15 @@
 
 import Image from 'next/image';
 import React, { useState } from 'react';
-import { useRole } from '@/context/RoleContext';
 
 export default function CustomerLoginPage() {
-  const { setRole, setActiveCustomerId } = useRole();
 
   const isDevMode = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'true';
 
   const [step, setStep] = useState<'input' | 'otp'>('input');
   const [target, setTarget] = useState('');
   const [otp, setOtp] = useState('');
+  const [testOnly, setTestOnly] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSendOtp = async (e: React.FormEvent) => {
@@ -26,6 +25,7 @@ export default function CustomerLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
+        setTestOnly(data.testOnly === true);
         setStep('otp');
       } else {
         alert(data.message || 'Failed to send OTP');
@@ -50,10 +50,6 @@ export default function CustomerLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setRole('customer');
-        if (data.customer?.id) {
-          setActiveCustomerId(data.customer.id);
-        }
         window.location.replace('/customer');
       } else {
         alert(data.message || 'Invalid OTP code');
@@ -114,7 +110,7 @@ export default function CustomerLoginPage() {
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div className="text-center bg-blue-50 border border-blue-200 p-3 rounded text-xs text-blue-900">
-              We sent a 6-digit verification code to: <br />
+              {testOnly ? 'Test mode: only the registered Resend inbox can receive a code. Ask your admin to check the email linked to this account.' : 'If this account is eligible, check its registered email and spam folder for a code.'} <br />
               <strong className="font-mono text-sm">{target}</strong>
             </div>
 

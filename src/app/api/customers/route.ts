@@ -1,3 +1,4 @@
+import { canDeliver, getEmailConfig } from '@/lib/email-config';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { generateCustomerId } from '@/lib/id-generator';
@@ -73,9 +74,12 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    const config = getEmailConfig();
     return NextResponse.json({
       success: true,
-      customers,
+      customers: customers.map(customer => config.testOnly && 'email' in customer && typeof customer.email === 'string'
+        ? { ...customer, testEmailEligible: canDeliver(config, customer.email) }
+        : customer),
       pagination: {
         page,
         pageSize,

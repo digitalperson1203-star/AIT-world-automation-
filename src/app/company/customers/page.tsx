@@ -11,6 +11,7 @@ interface Customer {
   companyName: string;
   mobile: string;
   email: string;
+  testEmailEligible?: boolean;
   address: string;
   createdAt: string;
   tickets: any[];
@@ -156,7 +157,7 @@ export default function CustomerManagementPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => { setLoading(true); setPage(1); setSearchQuery(e.target.value); }}
-            placeholder="Search by Customer ID (e.g. CUS-000124), Company Name, Mobile, Email, or Ticket ID..."
+            placeholder="Search by Customer ID (e.g. CUS-000124), Franchisee Name, Mobile, Email, or Ticket ID..."
             className="w-full pl-10 pr-4 py-2 border border-border-subtle rounded-md text-sm focus:outline-none focus:border-primary-container"
           />
         </div>
@@ -169,7 +170,7 @@ export default function CustomerManagementPage() {
             <thead className="bg-slate-100 text-xs font-bold uppercase text-text-secondary border-b border-border-subtle">
               <tr>
                 <th className="py-3 px-4">Permanent Customer ID</th>
-                <th className="py-3 px-4">Company Name</th>
+                <th className="py-3 px-4">Franchisee Name</th>
                 <th className="py-3 px-4">Contact Person</th>
                 <th className="py-3 px-4">Mobile &amp; Email</th>
                 <th className="py-3 px-4">Total Tickets</th>
@@ -208,6 +209,11 @@ export default function CustomerManagementPage() {
                     <td className="py-3.5 px-4 text-xs text-text-secondary">
                       <div>{c.mobile}</div>
                       <div>{c.email}</div>
+                      {c.testEmailEligible !== undefined && (
+                        <div className={c.testEmailEligible ? 'text-emerald-700' : 'text-amber-800'}>
+                          {c.testEmailEligible ? 'Eligible for test OTP' : 'OTP blocked in test mode'}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-800">
@@ -320,13 +326,13 @@ export default function CustomerManagementPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">Company Name *</label>
+                  <label className="block text-xs font-semibold text-text-secondary mb-1">Franchisee Name *</label>
                   <input
                     type="text"
                     required
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. ABC Industries Pvt Ltd"
+                    placeholder="e.g. ABC Surat"
                     className="w-full p-2 border border-border-subtle rounded text-sm"
                   />
                 </div>
@@ -362,7 +368,7 @@ export default function CustomerManagementPage() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="service@company.com"
+                      placeholder="service@example.com"
                       className="w-full p-2 border border-border-subtle rounded text-sm"
                     />
                   </div>

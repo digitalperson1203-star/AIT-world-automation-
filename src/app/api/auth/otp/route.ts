@@ -24,7 +24,7 @@ async function findCustomerByTarget(cleanTarget: string) {
       OR: [
         { customerCode: cleanTarget },
         { customerCode: cleanTarget.toUpperCase() },
-        { email: normalizedEmail },
+        { email: { equals: normalizedEmail, mode: 'insensitive' } },
         { mobile: normalizedPhone },
         { mobile: cleanTarget },
       ],
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
         }
         await recordFailedAttempt(unknownKey, { maxAttempts: 3, lockoutMinutes: 10 });
 
-        logger.event('otp_requested', { matchedCustomer: false, ip });
+        logger.event('otp_requested', { matchedCustomer: false, reason: customer ? 'recipient_ineligible' : 'unknown_customer', ip });
         await recordSecurityAudit({
           event: 'OTP_REQUESTED',
           actor: 'ANONYMOUS',
@@ -92,6 +92,7 @@ export async function POST(request: Request) {
 
         return NextResponse.json({
           success: true,
+          testOnly: config.testOnly,
           message: GENERIC_OTP_SENT_MESSAGE,
         });
       }
@@ -101,6 +102,7 @@ export async function POST(request: Request) {
       logger.event('otp_requested', {
         target: customer.customerCode,
         matchedCustomer: true,
+        accepted: result.success,
         ip,
       });
 
@@ -125,6 +127,7 @@ export async function POST(request: Request) {
       if (!result.success) logger.warn('OTP dispatch unavailable');
       return NextResponse.json({
         success: true,
+        testOnly: config.testOnly,
         message: GENERIC_OTP_SENT_MESSAGE,
       });
     }

@@ -2,13 +2,11 @@
 
 import Image from 'next/image';
 import React, { useState } from 'react';
-import { useRole } from '@/context/RoleContext';
 import AppIcon from '@/components/AppIcon';
 
 type LoginTab = 'customer' | 'engineer' | 'company';
 
 export default function UnifiedLoginPage() {
-  const { setRole, setActiveCustomerId } = useRole();
 
   const [activeTab, setActiveTab] = useState<LoginTab>('customer');
 
@@ -25,6 +23,7 @@ export default function UnifiedLoginPage() {
   const [companyPassword, setCompanyPassword] = useState('');
 
   // General State
+  const [testOnly, setTestOnly] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -44,6 +43,7 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
+        setTestOnly(data.testOnly === true);
         setCustomerStep('otp');
       } else {
         setErrorMsg(data.message || 'Failed to send verification code.');
@@ -69,10 +69,6 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setRole('customer');
-        if (data.customer?.id) {
-          setActiveCustomerId(data.customer.id);
-        }
         window.location.replace('/customer');
       } else {
         setErrorMsg(data.message || 'Invalid verification code.');
@@ -102,7 +98,6 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setRole('engineer');
         window.location.replace('/engineer');
       } else {
         setErrorMsg(data.message || 'Engineer authentication failed.');
@@ -131,7 +126,6 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setRole('company');
         window.location.replace('/company');
       } else {
         setErrorMsg(data.message || 'Invalid administrator passkey.');
@@ -242,7 +236,7 @@ export default function UnifiedLoginPage() {
             ) : (
               <form onSubmit={handleCustomerVerifyOtp} className="space-y-4">
                 <div className="text-center bg-blue-50 border border-blue-200 p-3 rounded text-xs text-blue-900">
-                  Check the registered inbox for: <br />
+                  {testOnly ? 'Test mode: only the registered Resend inbox can receive a code. Ask your admin to check the email linked to this account.' : 'If this account is eligible, check its registered email and spam folder for a code.'} <br />
                   <strong className="font-mono text-sm">{customerTarget}</strong>
                 </div>
 
