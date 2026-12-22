@@ -1,4 +1,5 @@
 import React from 'react';
+import AddEngineer from '@/components/AddEngineer';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
 
@@ -44,11 +45,12 @@ export default async function EngineersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-border-subtle pb-4">
+      <div className="flex flex-wrap gap-3 justify-between items-center border-b border-border-subtle pb-4">
         <div>
           <h1 className="text-2xl font-bold text-text-primary tracking-tight">Service Engineers</h1>
           <p className="text-sm text-text-secondary">Field engineering team and active ticket assignments</p>
         </div>
+        <AddEngineer />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

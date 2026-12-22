@@ -1,9 +1,10 @@
 'use client';
 
-import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import AppIcon from '@/components/AppIcon';
+import AddEngineer from '@/components/AddEngineer';
 
 interface Customer {
   id: string;
@@ -295,8 +296,15 @@ function CreateTicketForm() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1">Assign Engineer</label>
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                <label htmlFor="assign-engineer" className="text-xs font-semibold text-text-secondary">Assign Engineer</label>
+                <AddEngineer onCreated={engineer => {
+                  setEngineers(list => [...list, engineer].sort((a, b) => a.name.localeCompare(b.name)));
+                  setEngineerId(engineer.id);
+                }} />
+              </div>
               <select
+                id="assign-engineer"
                 value={engineerId}
                 onChange={(e) => setEngineerId(e.target.value)}
                 className="w-full p-2 border border-border-subtle rounded text-sm bg-white"
