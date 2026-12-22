@@ -1,4 +1,4 @@
-import { getSession, getSessionFromRequest, SessionData } from './auth-session';
+import { getSession, SessionData } from './auth-session';
 import { HttpError } from './api-error';
 import { canTransitionTicketStatus, TicketStatus, UserRoleType } from './ticket-state-machine';
 
@@ -9,10 +9,7 @@ export type AllowedRole = 'company' | 'engineer' | 'customer';
  * Throws HttpError(401) if no session or token is invalid.
  */
 export async function requireSession(request?: Request): Promise<SessionData> {
-  const session =
-    (request ? await getSession(request) : null) ||
-    (request ? await getSessionFromRequest(request) : null) ||
-    (await getSession());
+  const session = await getSession(request);
 
   if (!session) {
     throw new HttpError(401, 'Authentication required.');

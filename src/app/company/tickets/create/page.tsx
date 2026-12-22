@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import AppIcon from '@/components/AppIcon';
+import AddEngineer from '@/components/AddEngineer';
 
 interface Customer {
   id: string;
@@ -18,7 +20,9 @@ interface Engineer {
 }
 
 function CreateTicketForm() {
-  const router = useRouter();
+  const [loadError, setLoadError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [retry, setRetry] = useState(0);
   const searchParams = useSearchParams();
   const preselectedCustomerId = searchParams.get('customerId');
 
@@ -27,7 +31,7 @@ function CreateTicketForm() {
   const [loading, setLoading] = useState(true);
 
   // Form Fields
-  const [selectedCustomerId, setSelectedCustomerId] = useState(preselectedCustomerId || '');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedCustomerCode, setSelectedCustomerCode] = useState('');
   const [productName, setProductName] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
@@ -64,36 +68,30 @@ function CreateTicketForm() {
   };
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     async function loadData() {
       try {
-        const [cRes, eRes] = await Promise.all([
-          fetch('/api/customers'),
-          fetch('/api/engineers'),
-        ]);
-        const cData = await cRes.json();
-        const eData = await eRes.json();
-
-        if (cData.success) {
-          setCustomers(cData.customers);
-          if (preselectedCustomerId) {
-            const found = cData.customers.find((c: Customer) => c.id === preselectedCustomerId);
-            if (found) {
-              setSelectedCustomerId(found.id);
-              setSelectedCustomerCode(found.customerCode);
-            }
-          }
-        }
-        if (eData.success) {
-          setEngineers(eData.engineers);
-        }
-      } catch (err) {
-        console.error(err);
+        const res = await fetch('/api/tickets/options', { signal });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error();
+        if (signal.aborted) return;
+        const options: Customer[] = data.customers;
+        setCustomers(options);
+        setEngineers(data.engineers);
+        const found = options.find(c => c.id === preselectedCustomerId);
+        setSelectedCustomerId(found?.id || '');
+        setSelectedCustomerCode(found?.customerCode || '');
+        setLoadError('');
+      } catch {
+        if (!signal.aborted) setLoadError('Could not load customers or engineers.');
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     }
-    loadData();
-  }, [preselectedCustomerId]);
+    void loadData();
+    return () => controller.abort();
+  }, [preselectedCustomerId, retry]);
 
   const handleCustomerChange = (cid: string) => {
     setSelectedCustomerId(cid);
@@ -103,8 +101,10 @@ function CreateTicketForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || loading || loadError) return;
+    setFormError('');
     if (!selectedCustomerId) {
-      alert('Please select a customer.');
+      setFormError('Please select a customer.');
       return;
     }
     setSubmitting(true);
@@ -123,31 +123,38 @@ function CreateTicketForm() {
         }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success && data.ticket) {
         setCreatedTicket(data.ticket);
       } else {
-        alert(data.message || 'Failed to create ticket.');
+        setFormError(data.message || 'Failed to create ticket.');
       }
     } catch (err) {
       console.error(err);
-      alert('Error creating ticket.');
+      setFormError('Could not confirm creation. Check tickets before retrying.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (loading) return <p role="status" className="p-6 text-center">Loading customers and engineers...</p>;
+  if (loadError) return (
+    <div role="alert" className="p-6 text-center">
+      {loadError} <button className="btn-secondary" onClick={() => { setLoading(true); setRetry(v => v + 1); }}>Retry</button>
+    </div>
+  );
+
   if (createdTicket) {
     return (
       <div className="max-w-xl mx-auto py-8">
-        <div className="card-container bg-white text-center p-8 space-y-6">
+        <div className="card-container bg-white text-center p-4 sm:p-8 space-y-6 break-words">
           <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-4xl">check_circle</span>
+            <AppIcon name="check_circle" className="text-4xl" />
           </div>
           <h2 className="text-2xl font-bold text-text-primary">Ticket Created Successfully</h2>
           
           <div className="bg-slate-50 border border-border-subtle p-4 rounded text-center space-y-1">
             <div className="text-xs text-text-secondary uppercase font-semibold">Generated Unique Ticket ID</div>
-            <div className="text-3xl font-mono font-extrabold text-primary-container">
+            <div className="text-xl sm:text-3xl break-all font-mono font-extrabold text-primary-container">
               {createdTicket.ticketNumber}
             </div>
             <div className="text-xs text-slate-500">
@@ -173,7 +180,7 @@ function CreateTicketForm() {
               disabled={notifSending}
               className="btn-secondary"
             >
-              <span className="material-symbols-outlined text-base">notifications_active</span>
+              <AppIcon name="notifications_active" className="text-base" />
               {notifSending ? 'Dispatching Notification...' : 'Send Customer Notification'}
             </button>
             <Link href={`/company/tickets/${createdTicket.id}`} className="btn-primary">
@@ -294,8 +301,15 @@ function CreateTicketForm() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1">Assign Engineer</label>
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                <label htmlFor="assign-engineer" className="text-xs font-semibold text-text-secondary">Assign Engineer</label>
+                <AddEngineer onCreated={engineer => {
+                  setEngineers(list => [...list, engineer].sort((a, b) => a.name.localeCompare(b.name)));
+                  setEngineerId(engineer.id);
+                }} />
+              </div>
               <select
+                id="assign-engineer"
                 value={engineerId}
                 onChange={(e) => setEngineerId(e.target.value)}
                 className="w-full p-2 border border-border-subtle rounded text-sm bg-white"
@@ -321,10 +335,11 @@ function CreateTicketForm() {
         </div>
 
         {/* Submit Actions */}
-        <div className="pt-4 border-t border-border-subtle flex justify-end gap-3">
+        <div className="pt-4 border-t border-border-subtle flex flex-wrap justify-end gap-3">
           <Link href="/company/tickets" className="btn-secondary">
             Cancel
           </Link>
+          {formError && <p role="alert" className="w-full text-sm text-red-700">{formError}</p>}
           <button type="submit" disabled={submitting} className="btn-primary">
             {submitting ? 'Generating Ticket...' : 'Create Ticket'}
           </button>

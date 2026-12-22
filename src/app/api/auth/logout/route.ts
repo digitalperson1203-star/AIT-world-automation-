@@ -1,16 +1,23 @@
+import { verifyRequestOrigin } from '@/lib/auth-guard';
+import { handleApiError } from '@/lib/api-error';
 import { NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, revokeSession, getSessionFromRequest, getSessionCookieOptions } from '@/lib/auth-session';
 import { recordSecurityAudit, getClientIp } from '@/lib/security-audit';
 
 export async function POST(request: Request) {
+  try {
+    verifyRequestOrigin(request);
+  } catch (error) {
+    return handleApiError(error, 'Logout');
+  }
   const cookieHeader = request.headers.get('cookie') || '';
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`));
   if (match) {
-    const token = decodeURIComponent(match[1]);
     const session = await getSessionFromRequest(request);
-    await revokeSession(token);
-
     if (session) {
+      if (!(await revokeSession(decodeURIComponent(match[1])))) {
+        return NextResponse.json({ success: false, message: 'Could not sign out.' }, { status: 503 });
+      }
       await recordSecurityAudit({
         event: 'SESSION_REVOKED',
         actor: session.name || session.id,

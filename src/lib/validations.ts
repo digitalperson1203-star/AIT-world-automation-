@@ -126,13 +126,13 @@ export const createCustomerSchema = z.object({
 });
 
 export const createTicketSchema = z.object({
-  customerId: z.string().min(1, 'Customer is required'),
+  customerId: z.string().trim().min(1, 'Customer is required').max(100),
   productName: z.string().trim().min(2, 'Product Name is required').max(100),
   serialNumber: z.string().trim().max(100).optional().default('N/A'),
   problemDescription: z.string().trim().min(5, 'Problem description must be at least 5 characters').max(2000),
   priority: z.enum(['Low', 'Medium', 'High', 'Critical']).optional().default('Medium'),
-  engineerId: z.string().optional().nullable(),
-  visitDate: z.string().optional().nullable(),
+  engineerId: z.string().trim().max(100).optional().nullable(),
+  visitDate: z.union([z.literal(''), z.iso.date()]).optional().nullable(),
 });
 
 export const submitResolutionSchema = z.object({
@@ -144,7 +144,7 @@ export const submitResolutionSchema = z.object({
 });
 
 export const closeTicketSchema = z.object({
-  otp: z.string().trim().min(6, 'OTP must be 6 digits').max(6, 'OTP must be 6 digits'),
+  otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be 6 digits'),
   customerName: z.string().trim().max(100).optional(),
 });
 

@@ -222,6 +222,8 @@ export function serializeTicketByRole(ticket: any, role: string): any {
   if (role === 'engineer') {
     return toEngineerTicketDto(ticket);
   }
-  // Company administrator receives full representation
-  return ticket;
+  // A credential hash must never cross the API boundary, even for an admin.
+  if (!ticket.engineer) return ticket;
+  const { pinHash, ...engineer } = ticket.engineer;
+  return { ...ticket, engineer };
 }

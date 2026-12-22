@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
@@ -63,7 +64,7 @@ export default async function CustomerDashboardPage() {
       <div className="space-y-4">
         <div className="flex justify-between items-center border-b border-border-subtle pb-2">
           <h2 className="text-lg font-bold text-text-primary uppercase tracking-tight flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary-container">confirmation_number</span>
+            <AppIcon name="confirmation_number" className="text-primary-container" />
             My Service Tickets ({customer.tickets.length})
           </h2>
           <span className="text-xs text-text-secondary">Showing all service requests</span>
@@ -71,7 +72,7 @@ export default async function CustomerDashboardPage() {
 
         {customer.tickets.length === 0 ? (
           <div className="card-container bg-white text-center py-12 text-slate-500">
-            <span className="material-symbols-outlined text-4xl text-slate-300 mb-2">assignment_late</span>
+            <AppIcon name="assignment_late" className="text-4xl text-slate-300 mb-2" />
             <p>No service tickets found for your Customer ID.</p>
           </div>
         ) : (
@@ -106,7 +107,7 @@ export default async function CustomerDashboardPage() {
                 {t.resolutions.length > 0 && (
                   <div className="p-3 bg-emerald-50/60 border border-emerald-200 rounded text-xs space-y-1">
                     <div className="font-bold text-emerald-900 flex items-center gap-1">
-                      <span className="material-symbols-outlined text-sm">build</span>
+                      <AppIcon name="build" className="text-sm" />
                       Engineer Resolution Submitted:
                     </div>
                     <div className="text-slate-800 font-medium line-clamp-2">{t.resolutions[0].workPerformed}</div>

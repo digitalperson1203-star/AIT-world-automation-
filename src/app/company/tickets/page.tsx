@@ -3,15 +3,26 @@ import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
 import { ticketStatusSchema } from '@/lib/validations';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
-export default async function CompanyTicketsPage({ searchParams: pendingParams }: { searchParams: Promise<{ status?: string; query?: string }> }) {
+const PAGE_SIZE = 50;
+
+export default async function CompanyTicketsPage({ searchParams: pendingParams }: { searchParams: Promise<{ status?: string; query?: string; page?: string }> }) {
   const searchParams = await pendingParams;
   await requirePageSession('company');
   const parsedStatus = searchParams.status ? ticketStatusSchema.safeParse(searchParams.status) : null;
   const statusFilter = parsedStatus?.success ? parsedStatus.data : undefined;
-  const query = searchParams.query?.trim();
+  const query = typeof searchParams.query === 'string' ? searchParams.query.trim() : '';
+  const requestedPage = Number(searchParams.page);
+  const page = Number.isInteger(requestedPage) && requestedPage > 0 && requestedPage <= 1000000 ? requestedPage : 1;
+  function pageUrl(nextPage: number) {
+    const filters = new URLSearchParams({ page: String(nextPage) });
+    if (query) filters.set('query', query);
+    if (statusFilter) filters.set('status', statusFilter);
+    return '/company/tickets?' + filters.toString();
+  }
 
   const where: any = {};
   if (statusFilter) where.status = statusFilter;
@@ -26,14 +37,19 @@ export default async function CompanyTicketsPage({ searchParams: pendingParams }
     ];
   }
 
-  const tickets = await prisma.ticket.findMany({
+  const rows = await prisma.ticket.findMany({
     where,
-    include: {
-      customer: true,
-      engineer: true,
+    select: {
+      id: true, ticketNumber: true, status: true, productName: true, serialNumber: true, createdAt: true,
+      customer: { select: { customerCode: true, companyName: true } },
+      engineer: { select: { name: true } },
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE + 1,
   });
+  const hasNext = rows.length > PAGE_SIZE;
+  const tickets = rows.slice(0, PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -44,7 +60,7 @@ export default async function CompanyTicketsPage({ searchParams: pendingParams }
           <p className="text-sm text-text-secondary">Complete operational log of service requests and assignments</p>
         </div>
         <Link href="/company/tickets/create" className="btn-primary">
-          <span className="material-symbols-outlined text-base">add</span>
+          <AppIcon name="add" className="text-base" />
           Create New Ticket
         </Link>
       </div>
@@ -53,7 +69,7 @@ export default async function CompanyTicketsPage({ searchParams: pendingParams }
       <div className="card-container p-4 bg-white space-y-3">
         <form method="GET" className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1 relative">
-            <span className="material-symbols-outlined absolute left-3 top-2.5 text-slate-400">search</span>
+            <AppIcon name="search" className="absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
               name="query"
@@ -175,6 +191,13 @@ export default async function CompanyTicketsPage({ searchParams: pendingParams }
             </tbody>
           </table>
         </div>
+        {(hasNext || page > 1) && (
+          <nav aria-label="Ticket pages" className="flex items-center justify-center gap-4 p-4 text-sm">
+            {page > 1 && <Link prefetch={false} className="btn-secondary" href={pageUrl(page - 1)}>Previous</Link>}
+            <span>Page {page}</span>
+            {hasNext && <Link prefetch={false} className="btn-secondary" href={pageUrl(page + 1)}>Next</Link>}
+          </nav>
+        )}
       </div>
     </div>
   );

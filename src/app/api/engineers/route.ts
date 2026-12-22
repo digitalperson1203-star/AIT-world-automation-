@@ -1,9 +1,60 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireSession, requireRole } from '@/lib/auth-guard';
-import { handleApiError } from '@/lib/api-error';
+import { requireSession, requireRole, verifyRequestOrigin } from '@/lib/auth-guard';
+import { handleApiError, HttpError } from '@/lib/api-error';
+import { parseJsonWithLimit } from '@/lib/payload-guard';
+import { emailSchema, mobileSchema, normalizePhoneNumber } from '@/lib/validations';
+import { hashPassword } from '@/lib/password-utils';
+import { recordAuditLog } from '@/lib/audit-service';
+import { getClientIp } from '@/lib/security-audit';
+import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
+
+const engineerInput = z.object({
+  name: z.string().trim().min(2).max(100),
+  specialization: z.string().trim().min(2).max(120),
+  email: emailSchema,
+  mobile: mobileSchema,
+  password: z.string().min(12).max(128).refine(value => value.trim().length >= 12),
+}).strict();
+
+export async function POST(request: Request) {
+  try {
+    verifyRequestOrigin(request);
+    const session = await requireSession(request);
+    requireRole('company', session);
+    if (session.id !== 'admin') throw new HttpError(403, 'Administrator access required.');
+    const result = engineerInput.safeParse(await parseJsonWithLimit(request));
+    if (!result.success) {
+      throw new HttpError(400, 'Check the ' + String(result.error.issues[0].path[0] || 'engineer details') + ' field.');
+    }
+    const { password, ...profile } = result.data;
+    const pinHash = hashPassword(password);
+    const engineer = await prisma.$transaction(async tx => {
+      // Legacy phone numbers include spaces and country prefixes. Serialize
+      // registrations so two simultaneous requests cannot share a login.
+      await tx.$executeRaw`LOCK TABLE "Engineer" IN SHARE ROW EXCLUSIVE MODE`;
+      const contacts = await tx.engineer.findMany({ select: { email: true, mobile: true } });
+      if (contacts.some(c => c.email.trim().toLowerCase() === profile.email ||
+          normalizePhoneNumber(c.mobile) === profile.mobile)) {
+        throw new HttpError(409, 'An engineer already uses this email or mobile number.');
+      }
+      const created = await tx.engineer.create({
+        data: { ...profile, pinHash },
+        select: { id: true, name: true, specialization: true },
+      });
+      await recordAuditLog({
+        action: 'Engineer Created', actor: session.id, resource: 'Engineer:' + created.id,
+        details: 'Registered service engineer', ip: getClientIp(request),
+      }, tx);
+      return created;
+    });
+    return NextResponse.json({ success: true, engineer }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error instanceof HttpError ? error : new HttpError(500, 'Unable to register engineer.'), 'Engineers POST');
+  }
+}
 
 export async function GET(request: Request) {
   try {

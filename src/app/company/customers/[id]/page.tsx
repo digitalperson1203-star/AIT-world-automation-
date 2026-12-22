@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
@@ -55,7 +56,7 @@ export default async function CustomerDetailPage({ params: pendingParams }: { pa
             href={`/company/tickets/create?customerId=${customer.id}`}
             className="btn-primary"
           >
-            <span className="material-symbols-outlined text-base">add</span>
+            <AppIcon name="add" className="text-base" />
             Create Ticket for Customer
           </Link>
         </div>
@@ -172,7 +173,7 @@ export default async function CustomerDetailPage({ params: pendingParams }: { pa
                         target="_blank"
                         className="btn-primary text-xs"
                       >
-                        <span className="material-symbols-outlined text-sm">picture_as_pdf</span>
+                        <AppIcon name="picture_as_pdf" className="text-sm" />
                         Closure PDF
                       </Link>
                     )}

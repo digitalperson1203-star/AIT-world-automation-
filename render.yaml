@@ -24,9 +24,12 @@ services:
         generateValue: true
       - key: COMPANY_ADMIN_PASSWORD
         generateValue: true
-      - key: EMAIL_PROVIDER_API_KEY
+      # Existing EMAIL_PROVIDER_API_KEY values still work. Supply secrets in Render.
+      - key: RESEND_API_KEY
         sync: false
-      - key: EMAIL_FROM_ADDRESS
+      - key: RESEND_DOMAIN_VERIFIED
+        value: "false"
+      - key: RESEND_TEST_RECIPIENT
         sync: false
 databases:
   - name: ait-preview-db

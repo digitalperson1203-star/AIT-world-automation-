@@ -1,9 +1,11 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
+import AppIcon from '@/components/AppIcon';
 
 export default function Header() {
   const { role, setRole } = useRole();
@@ -13,6 +15,7 @@ export default function Header() {
   const [sheetsStatus, setSheetsStatus] = useState<string>('Not Connected');
   const [isSynced, setIsSynced] = useState<boolean>(false);
 
+  const showCompanyStatus = role === 'company' && pathname.startsWith('/company');
   useEffect(() => {
     async function checkSheets() {
       try {
@@ -30,10 +33,10 @@ export default function Header() {
         setIsSynced(false);
       }
     }
-    if (role === 'company') {
+    if (showCompanyStatus) {
       checkSheets();
     }
-  }, [role]);
+  }, [showCompanyStatus]);
 
   const handleRoleChange = (newRole: 'company' | 'engineer' | 'customer') => {
     setRole(newRole);
@@ -84,11 +87,11 @@ export default function Header() {
 
       {/* Main Corporate Header */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+        <div className="flex flex-wrap justify-between items-center min-h-16 gap-y-2 py-2 xl:flex-nowrap">
           {/* Brand Logo & Title */}
           <div className="flex items-center gap-3">
             <Link href={role === 'company' ? '/company' : role === 'engineer' ? '/engineer' : '/customer'} className="flex items-center gap-3 group">
-              <img
+              <Image unoptimized width={537} height={465}
                 src="/logo.png"
                 alt="AIT WORLD AUTOMATION Logo"
                 className="h-10 w-auto object-contain transition-transform group-hover:scale-105"
@@ -105,7 +108,7 @@ export default function Header() {
           </div>
 
           {/* Navigation Links based on Role */}
-          <nav className="hidden md:flex items-center space-x-6">
+          <nav aria-label="Main" className="order-last flex w-full items-center gap-4 overflow-x-auto whitespace-nowrap empty:hidden max-sm:justify-between max-sm:gap-2 max-sm:[&>a]:text-xs max-xl:[&>a]:py-2 xl:order-none xl:w-auto xl:gap-6">
             {role === 'company' && (
               <>
                 <Link
@@ -171,7 +174,7 @@ export default function Header() {
           </nav>
 
           {/* Action CTA / Sync Badge & Logout */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3">
             {role === 'company' && (
               <div className="flex items-center gap-2">
                 <span className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium ${
@@ -180,9 +183,9 @@ export default function Header() {
                   <span className={`w-1.5 h-1.5 rounded-full ${isSynced ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
                   Google Sheets: {sheetsStatus}
                 </span>
-                <Link href="/company/tickets/create" className="btn-primary">
-                  <span className="material-symbols-outlined text-sm">add</span>
-                  Create Ticket
+                <Link href="/company/tickets/create" aria-label="Create Ticket" className="btn-primary max-sm:px-3">
+                  <AppIcon name="add" className="text-sm" />
+                  <span className="hidden sm:inline">Create Ticket</span>
                 </Link>
               </div>
             )}
@@ -191,17 +194,17 @@ export default function Header() {
             <button
               onClick={async () => {
                 try {
-                  await fetch('/api/auth/logout', { method: 'POST' });
-                  router.push('/login');
-                  router.refresh();
-                } catch (e) {
-                  router.push('/login');
+                  const res = await fetch('/api/auth/logout', { method: 'POST' });
+                  if (!res.ok) throw new Error();
+                  window.location.replace('/login');
+                } catch {
+                  alert('Could not sign out. Please retry.');
                 }
               }}
               className="text-xs font-semibold text-slate-500 hover:text-red-700 p-2 rounded hover:bg-slate-100 flex items-center gap-1 transition-colors border border-slate-200"
               title="Sign Out"
             >
-              <span className="material-symbols-outlined text-base">logout</span>
+              <AppIcon name="logout" className="text-base" />
               <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>

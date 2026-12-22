@@ -1,20 +1,18 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
 
 export default function CustomerLoginPage() {
-  const router = useRouter();
   const { setRole, setActiveCustomerId } = useRole();
 
   const isDevMode = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'true';
 
   const [step, setStep] = useState<'input' | 'otp'>('input');
-  const [target, setTarget] = useState(isDevMode ? 'CUS-000124' : '');
+  const [target, setTarget] = useState('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
-  const [devOtp, setDevOtp] = useState<string | null>(null);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +26,6 @@ export default function CustomerLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setDevOtp(data.devOtp || null);
         setStep('otp');
       } else {
         alert(data.message || 'Failed to send OTP');
@@ -57,7 +54,7 @@ export default function CustomerLoginPage() {
         if (data.customer?.id) {
           setActiveCustomerId(data.customer.id);
         }
-        router.push('/customer');
+        window.location.replace('/customer');
       } else {
         alert(data.message || 'Invalid OTP code');
       }
@@ -74,7 +71,7 @@ export default function CustomerLoginPage() {
       <div className="card-container max-w-md w-full bg-white p-8 space-y-6 shadow-md border border-border-subtle">
         {/* Header Branding */}
         <div className="text-center space-y-2">
-          <img
+          <Image unoptimized width={537} height={465}
             src="/logo.png"
             alt="AIT WORLD AUTOMATION Logo"
             className="h-16 w-auto mx-auto object-contain drop-shadow-sm"
@@ -110,7 +107,7 @@ export default function CustomerLoginPage() {
 
             {isDevMode && (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600">
-                💡 <strong>Demo Quick Tip:</strong> Click Continue to test passwordless login for customer <strong>ABC Industries (CUS-000124)</strong>.
+                Use the customer record linked to your registered Resend test inbox.
               </div>
             )}
           </form>
@@ -121,11 +118,6 @@ export default function CustomerLoginPage() {
               <strong className="font-mono text-sm">{target}</strong>
             </div>
 
-            {devOtp && (
-              <div className="p-2.5 bg-amber-50 border border-amber-300 rounded text-center text-xs text-amber-900">
-                🔑 <strong>Active Demo OTP Code:</strong> <span className="font-mono font-bold text-sm bg-white px-2 py-0.5 rounded border">{devOtp}</span>
-              </div>
-            )}
 
             <div>
               <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
@@ -137,7 +129,7 @@ export default function CustomerLoginPage() {
                 maxLength={6}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
-                placeholder="123456"
+                placeholder="••••••"
                 className="w-full text-center tracking-widest text-2xl font-mono p-2.5 border border-border-subtle rounded focus:outline-none focus:border-primary-container font-bold"
               />
             </div>

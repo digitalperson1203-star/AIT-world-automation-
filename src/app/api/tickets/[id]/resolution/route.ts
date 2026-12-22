@@ -73,6 +73,21 @@ export async function POST(request: Request, { params: pendingParams }: { params
         role: session.role,
       });
 
+      if (attachments?.length) {
+        const filenames = [...new Set(attachments.map(file => file.split('/').pop()!))];
+        const linked = await tx.attachment.updateMany({
+          where: {
+            filename: { in: filenames },
+            OR: [
+              { ticketId: ticket.id },
+              { ticketId: null, uploadedByRole: session.role, uploadedById: session.id },
+            ],
+          },
+          data: { ticketId: ticket.id },
+        });
+        if (linked.count !== filenames.length) throw new HttpError(403, 'Invalid attachment for this ticket.');
+      }
+
       const resolution = await tx.serviceResolution.create({
         data: {
           ticketId: ticket.id,

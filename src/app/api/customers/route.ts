@@ -31,9 +31,10 @@ export async function GET(request: Request) {
     const where = query
       ? {
           OR: [
-            { customerCode: { contains: query } },
-            { name: { contains: query } },
-            { companyName: { contains: query } },
+            { customerCode: { contains: query.toUpperCase() } },
+            { name: { contains: query, mode: 'insensitive' as const } },
+            { companyName: { contains: query, mode: 'insensitive' as const } },
+            { tickets: { some: { ticketNumber: { contains: query.toUpperCase() } } } },
             { email: { contains: query.toLowerCase() } },
             { mobile: { contains: query } },
           ],
@@ -44,7 +45,9 @@ export async function GET(request: Request) {
       prisma.customer.count({ where }),
       prisma.customer.findMany({
         where,
-        select: {
+        select: searchParams.get('options') === '1' ? {
+          id: true, customerCode: true, companyName: true, name: true,
+        } : {
           id: true,
           customerCode: true,
           name: true,
@@ -64,7 +67,7 @@ export async function GET(request: Request) {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -145,6 +148,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, customer });
   } catch (error: any) {
+    if (error?.code === 'P2002' && error.meta?.target?.includes('email')) {
+      return NextResponse.json({ success: false, message: 'This email is already registered.' }, { status: 409 });
+    }
     return handleApiError(error, 'Customer POST');
   }
 }

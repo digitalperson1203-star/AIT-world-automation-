@@ -22,6 +22,8 @@ export interface StructuredLogEntry extends StructuredLogPayload {
 
 const SENSITIVE_KEY_PATTERNS = [
   /password/i,
+  /api[_-]?key/i,
+  /database[_-]?url/i,
   /^pin$/i,
   /pinhash/i,
   /otp/i,
@@ -62,12 +64,7 @@ export function redactSensitiveData(obj: any, seen = new WeakSet()): any {
     if (isSensitiveKey) {
       clean[key] = '[REDACTED]';
     } else if (val instanceof Error) {
-      clean[key] = {
-        name: val.name,
-        message: val.message,
-        stack: val.stack,
-        ...redactSensitiveData({ ...val }, seen),
-      };
+      clean[key] = { name: val.name };
     } else if (typeof val === 'object' && val !== null) {
       clean[key] = redactSensitiveData(val, seen);
     } else {
@@ -79,15 +76,7 @@ export function redactSensitiveData(obj: any, seen = new WeakSet()): any {
 }
 
 function formatError(err: unknown): any {
-  if (err instanceof Error) {
-    return {
-      name: err.name,
-      message: err.message,
-      stack: err.stack,
-      ...(err as any),
-    };
-  }
-  return err;
+  return err instanceof Error ? { name: err.name } : { name: 'UnknownError' };
 }
 
 function emitLog(level: LogLevel, message?: string, meta?: StructuredLogPayload) {

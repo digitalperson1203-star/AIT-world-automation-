@@ -1,3 +1,4 @@
+import { getEmailConfig } from './email-config';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -16,9 +17,13 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().optional(),
 
-  // Legacy Email Provider variables
+  // Email Provider (Resend) variables
+  RESEND_DOMAIN_VERIFIED: z.enum(['true', 'false']).optional(),
+  RESEND_TEST_RECIPIENT: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_FROM_EMAIL: z.string().optional(),
   EMAIL_PROVIDER_API_KEY: z.string().optional(),
-  EMAIL_FROM_ADDRESS: z.string().default('no-reply@aitworld.co.in'),
+  EMAIL_FROM_ADDRESS: z.string().default('onboarding@resend.dev'),
 
   // Google Sheets Service Account
   GOOGLE_SHEET_ID: z.string().optional(),
@@ -30,8 +35,15 @@ const envSchema = z.object({
   ENABLE_DEV_DEMO_BYPASS: z.enum(['true', 'false']).default('false'),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
-    if (!data.EMAIL_PROVIDER_API_KEY?.trim()) {
-      ctx.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER_API_KEY'], message: 'Resend API key required for OTP delivery.' });
+    if (!data.RESEND_API_KEY?.trim() && !data.EMAIL_PROVIDER_API_KEY?.trim()) {
+      ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'Resend API key (RESEND_API_KEY or EMAIL_PROVIDER_API_KEY) required for OTP delivery.' });
+    }
+    const config = getEmailConfig();
+    if (config.testOnly && !config.testRecipient) {
+      ctx.addIssue({ code: 'custom', path: ['RESEND_TEST_RECIPIENT'], message: 'Set the registered Resend inbox in test mode.' });
+    }
+    if (!config.fromAddress) {
+      ctx.addIssue({ code: 'custom', path: ['RESEND_FROM_EMAIL'], message: 'Set a valid verified sender.' });
     }
     if (!data.COMPANY_ADMIN_PASSWORD && !data.COMPANY_ADMIN_PASSWORD_HASH) {
       ctx.addIssue({
@@ -59,7 +71,7 @@ export function validateEnv(): ValidatedEnv {
   if (!result.success) {
     console.error('❌ FATAL: Environment Variable Startup Validation Failed:');
     for (const issue of result.error.issues) {
-      console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
+      console.error(`  - Invalid or missing ${issue.path.join('.')}`);
     }
     throw new Error(`Invalid environment configuration. Check logs for details.`);
   }

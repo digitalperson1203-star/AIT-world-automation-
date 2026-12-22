@@ -64,7 +64,11 @@ export async function parseJsonWithLimit<T = any>(
   }
 
   try {
-    return JSON.parse(rawText) as T;
+    const value = JSON.parse(rawText);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new TypeError('Expected an object');
+    }
+    return value as T;
   } catch (err) {
     throw new HttpError(400, 'Malformed JSON payload in request body.');
   }

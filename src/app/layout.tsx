@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import '@fontsource-variable/inter/wght.css';
 import './globals.css';
 import { RoleProvider } from '@/context/RoleContext';
 import Header from '@/components/Header';

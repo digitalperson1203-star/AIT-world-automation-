@@ -1,13 +1,13 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
+import AppIcon from '@/components/AppIcon';
 
 type LoginTab = 'customer' | 'engineer' | 'company';
 
 export default function UnifiedLoginPage() {
-  const router = useRouter();
   const { setRole, setActiveCustomerId } = useRole();
 
   const [activeTab, setActiveTab] = useState<LoginTab>('customer');
@@ -16,7 +16,6 @@ export default function UnifiedLoginPage() {
   const [customerStep, setCustomerStep] = useState<'input' | 'otp'>('input');
   const [customerTarget, setCustomerTarget] = useState('');
   const [customerOtp, setCustomerOtp] = useState('');
-  const [devOtp, setDevOtp] = useState<string | null>(null);
 
   // Engineer State
   const [engineerIdentifier, setEngineerIdentifier] = useState('');
@@ -45,7 +44,6 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setDevOtp(data.devOtp || null);
         setCustomerStep('otp');
       } else {
         setErrorMsg(data.message || 'Failed to send verification code.');
@@ -75,8 +73,7 @@ export default function UnifiedLoginPage() {
         if (data.customer?.id) {
           setActiveCustomerId(data.customer.id);
         }
-        router.push('/customer');
-        router.refresh();
+        window.location.replace('/customer');
       } else {
         setErrorMsg(data.message || 'Invalid verification code.');
       }
@@ -106,8 +103,7 @@ export default function UnifiedLoginPage() {
       const data = await res.json();
       if (data.success) {
         setRole('engineer');
-        router.push('/engineer');
-        router.refresh();
+        window.location.replace('/engineer');
       } else {
         setErrorMsg(data.message || 'Engineer authentication failed.');
       }
@@ -136,8 +132,7 @@ export default function UnifiedLoginPage() {
       const data = await res.json();
       if (data.success) {
         setRole('company');
-        router.push('/company');
-        router.refresh();
+        window.location.replace('/company');
       } else {
         setErrorMsg(data.message || 'Invalid administrator passkey.');
       }
@@ -153,7 +148,7 @@ export default function UnifiedLoginPage() {
       <div className="card-container max-w-md w-full bg-white p-8 space-y-6 shadow-md border border-border-subtle">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <img
+          <Image unoptimized width={537} height={465}
             src="/logo.png"
             alt="AIT WORLD AUTOMATION Logo"
             className="h-16 w-auto mx-auto object-contain drop-shadow-sm"
@@ -207,7 +202,7 @@ export default function UnifiedLoginPage() {
         {/* Error Notification */}
         {errorMsg && (
           <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-800 flex items-center gap-2">
-            <span className="material-symbols-outlined text-sm text-red-600">error</span>
+            <AppIcon name="error" className="text-sm text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -240,22 +235,17 @@ export default function UnifiedLoginPage() {
 
                 {isDevMode && (
                   <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600">
-                    💡 <strong>Demo Quick Tip:</strong> Enter <span className="font-mono font-bold">CUS-000124</span> for ABC Industries.
+                    Use the customer record linked to your registered Resend test inbox.
                   </div>
                 )}
               </form>
             ) : (
               <form onSubmit={handleCustomerVerifyOtp} className="space-y-4">
                 <div className="text-center bg-blue-50 border border-blue-200 p-3 rounded text-xs text-blue-900">
-                  Verification code sent to: <br />
+                  Check the registered inbox for: <br />
                   <strong className="font-mono text-sm">{customerTarget}</strong>
                 </div>
 
-                {devOtp && (
-                  <div className="p-2.5 bg-amber-50 border border-amber-300 rounded text-center text-xs text-amber-900">
-                    🔑 <strong>Active Demo OTP:</strong> <span className="font-mono font-bold text-sm bg-white px-2 py-0.5 rounded border">{devOtp}</span>
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
@@ -335,11 +325,7 @@ export default function UnifiedLoginPage() {
               {loading ? 'Signing In...' : 'Log In to Engineer Portal →'}
             </button>
 
-            {isDevMode && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-600">
-                💡 <strong>Demo Quick Tip:</strong> Engineer <span className="font-mono font-bold">raj.kumar@aitworld.co.in</span> | PIN: <span className="font-mono font-bold">749201</span>
-              </div>
-            )}
+
           </form>
         )}
 
