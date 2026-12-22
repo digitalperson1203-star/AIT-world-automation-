@@ -1,3 +1,4 @@
+import AppIcon from '@/components/AppIcon';
 import React from 'react';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
@@ -63,14 +64,14 @@ export default async function VerificationPage({ params: pendingParams }: { para
         <div className="p-6">
           {!confirmation ? (
             <div className="bg-red-50 border border-red-200 rounded-md p-6 text-center text-red-800">
-              <span className="material-symbols-outlined text-red-600 text-4xl mb-2">error</span>
+              <AppIcon name="error" className="text-red-600 text-4xl mb-2" />
               <div className="font-bold text-base">Invalid or Unverified Confirmation ID</div>
               <div className="text-xs text-red-700 mt-1">The requested verification reference could not be found in our official records.</div>
             </div>
           ) : isRevoked ? (
             <div className="space-y-4">
               <div className="bg-amber-50 border border-amber-300 rounded-md p-5 text-center">
-                <span className="material-symbols-outlined text-amber-600 text-4xl mb-1">warning</span>
+                <AppIcon name="warning" className="text-amber-600 text-4xl mb-1" />
                 <div className="text-amber-900 font-bold text-lg">⚠️ VERIFICATION TOKEN REVOKED</div>
                 <div className="text-amber-800 text-xs mt-1">
                   This QR verification record was officially revoked by the administrator or customer and is no longer valid proof.
@@ -107,7 +108,7 @@ export default async function VerificationPage({ params: pendingParams }: { para
           ) : (
             <div className="space-y-4">
               <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 text-center">
-                <span className="material-symbols-outlined text-emerald-600 text-3xl mb-1">verified</span>
+                <AppIcon name="verified" className="text-emerald-600 text-3xl mb-1" />
                 <div className="text-emerald-800 font-bold text-lg">✓ Authenticated &amp; Verified</div>
                 <div className="text-emerald-700 text-xs mt-0.5">This service confirmation is genuine and officially recorded.</div>
               </div>

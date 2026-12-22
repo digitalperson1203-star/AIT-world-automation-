@@ -1,5 +1,6 @@
 'use client';
 
+import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 
@@ -93,7 +94,7 @@ export default function CustomerManagementPage() {
           }}
           className="btn-primary"
         >
-          <span className="material-symbols-outlined text-base">person_add</span>
+          <AppIcon name="person_add" className="text-base" />
           Add New Customer
         </button>
       </div>
@@ -101,7 +102,7 @@ export default function CustomerManagementPage() {
       {/* Search Input */}
       <div className="card-container p-4 bg-white">
         <div className="relative">
-          <span className="material-symbols-outlined absolute left-3 top-2.5 text-slate-400">search</span>
+          <AppIcon name="search" className="absolute left-3 top-2.5 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
@@ -184,7 +185,7 @@ export default function CustomerManagementPage() {
               /* Success Screen */
               <div className="p-6 text-center space-y-4">
                 <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-                  <span className="material-symbols-outlined text-3xl">check_circle</span>
+                  <AppIcon name="check_circle" className="text-3xl" />
                 </div>
                 <h3 className="text-xl font-bold text-text-primary">Customer Created Successfully</h3>
                 
@@ -201,7 +202,7 @@ export default function CustomerManagementPage() {
                     onClick={() => copyToClipboard(createdCustomer.customerCode)}
                     className="btn-secondary text-xs"
                   >
-                    <span className="material-symbols-outlined text-sm">content_copy</span>
+                    <AppIcon name="content_copy" className="text-sm" />
                     Copy Customer ID
                   </button>
                   <Link
@@ -230,7 +231,7 @@ export default function CustomerManagementPage() {
                     onClick={() => setShowAddModal(false)}
                     className="text-slate-400 hover:text-slate-600"
                   >
-                    <span className="material-symbols-outlined">close</span>
+                    <AppIcon name="close" className="text-xl" />
                   </button>
                 </div>
 

@@ -37,7 +37,7 @@ const config: Config = {
         "on-error": "#ffffff",
       },
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
+      sans: ["Inter Variable", "Inter", "sans-serif"],
       },
       borderRadius: {
         DEFAULT: "0.125rem",

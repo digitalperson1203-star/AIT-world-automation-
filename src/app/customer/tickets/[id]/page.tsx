@@ -1,5 +1,6 @@
 'use client';
 
+import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 
@@ -172,7 +173,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
                 target="_blank"
                 className="btn-primary text-xs"
               >
-                <span className="material-symbols-outlined text-sm">picture_as_pdf</span>
+                <AppIcon name="picture_as_pdf" className="text-sm" />
                 Download Closure PDF
               </Link>
             </div>
@@ -229,7 +230,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
         <div className="card-container bg-white space-y-4 border-l-4 border-l-primary-container">
           <div className="flex justify-between items-center border-b border-border-subtle pb-2">
             <h2 className="text-base font-bold text-text-primary uppercase tracking-wide flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary-container">handyman</span>
+              <AppIcon name="handyman" className="text-primary-container" />
               Engineer Service Report
             </h2>
             <span className="text-xs text-text-secondary">
@@ -277,7 +278,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
       {ticket.status === 'AWAITING_CUSTOMER' && (
         <div className="card-container bg-amber-50/80 border-2 border-amber-300 p-6 space-y-4 text-center">
           <div className="space-y-1">
-            <span className="material-symbols-outlined text-amber-800 text-3xl">help</span>
+            <AppIcon name="help" className="text-amber-800 text-3xl" />
             <h3 className="text-lg font-bold text-amber-950">Has your service issue been resolved?</h3>
             <p className="text-xs text-amber-900 max-w-lg mx-auto">
               Please review the engineer&apos;s service report above and confirm if the service has been completed satisfactorily.
@@ -294,7 +295,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
               }}
               className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-5 py-3 rounded-md transition-colors flex items-center justify-center gap-2 text-sm shadow-sm"
             >
-              <span className="material-symbols-outlined text-base">check_circle</span>
+              <AppIcon name="check_circle" className="text-base" />
               Service Resolved — Close Ticket
             </button>
 
@@ -302,7 +303,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
               onClick={() => setShowReopenModal(true)}
               className="bg-red-700 hover:bg-red-800 text-white font-bold px-5 py-3 rounded-md transition-colors flex items-center justify-center gap-2 text-sm shadow-sm"
             >
-              <span className="material-symbols-outlined text-base">replay</span>
+              <AppIcon name="replay" className="text-base" />
               Problem Not Resolved — Reopen Ticket
             </button>
           </div>
@@ -314,7 +315,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
         <div className="card-container bg-emerald-50/80 border border-emerald-300 p-6 space-y-3">
           <div className="flex justify-between items-center border-b border-emerald-200 pb-2">
             <h3 className="text-base font-bold text-emerald-900 uppercase tracking-tight flex items-center gap-2">
-              <span className="material-symbols-outlined text-emerald-600">verified</span>
+              <AppIcon name="verified" className="text-emerald-600" />
               CLOSED — CUSTOMER CONFIRMED
             </h3>
             <Link
@@ -322,7 +323,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
               target="_blank"
               className="btn-primary text-xs"
             >
-              <span className="material-symbols-outlined text-sm">picture_as_pdf</span>
+              <AppIcon name="picture_as_pdf" className="text-sm" />
               Closure PDF
             </Link>
           </div>
@@ -350,11 +351,11 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
           <div className="bg-white max-w-lg w-full rounded-lg shadow-2xl border border-border-subtle p-6 space-y-5">
             <div className="flex justify-between items-center border-b border-border-subtle pb-3">
               <h3 className="text-lg font-bold text-text-primary flex items-center gap-2">
-                <span className="material-symbols-outlined text-emerald-600">verified_user</span>
+                <AppIcon name="verified_user" className="text-emerald-600" />
                 CONFIRM SERVICE COMPLETION
               </h3>
               <button onClick={() => setShowCloseModal(false)} className="text-slate-400 hover:text-slate-600">
-                <span className="material-symbols-outlined">close</span>
+                <AppIcon name="close" className="text-xl" />
               </button>
             </div>
 
@@ -433,11 +434,11 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
           <div className="bg-white max-w-lg w-full rounded-lg shadow-2xl border border-border-subtle p-6 space-y-5">
             <div className="flex justify-between items-center border-b border-border-subtle pb-3">
               <h3 className="text-lg font-bold text-red-700 flex items-center gap-2">
-                <span className="material-symbols-outlined text-red-600">replay</span>
+                <AppIcon name="replay" className="text-red-600" />
                 REOPEN SERVICE TICKET
               </h3>
               <button onClick={() => setShowReopenModal(false)} className="text-slate-400 hover:text-slate-600">
-                <span className="material-symbols-outlined">close</span>
+                <AppIcon name="close" className="text-xl" />
               </button>
             </div>
 

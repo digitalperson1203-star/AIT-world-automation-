@@ -1,5 +1,6 @@
 'use client';
 
+import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -141,7 +142,7 @@ function CreateTicketForm() {
       <div className="max-w-xl mx-auto py-8">
         <div className="card-container bg-white text-center p-8 space-y-6">
           <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-4xl">check_circle</span>
+            <AppIcon name="check_circle" className="text-4xl" />
           </div>
           <h2 className="text-2xl font-bold text-text-primary">Ticket Created Successfully</h2>
           
@@ -173,7 +174,7 @@ function CreateTicketForm() {
               disabled={notifSending}
               className="btn-secondary"
             >
-              <span className="material-symbols-outlined text-base">notifications_active</span>
+              <AppIcon name="notifications_active" className="text-base" />
               {notifSending ? 'Dispatching Notification...' : 'Send Customer Notification'}
             </button>
             <Link href={`/company/tickets/${createdTicket.id}`} className="btn-primary">

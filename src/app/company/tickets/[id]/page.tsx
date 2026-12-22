@@ -1,3 +1,4 @@
+import AppIcon from '@/components/AppIcon';
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
@@ -76,7 +77,7 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
               target="_blank"
               className="btn-primary"
             >
-              <span className="material-symbols-outlined text-base">picture_as_pdf</span>
+              <AppIcon name="picture_as_pdf" className="text-base" />
               Download Closure PDF
             </Link>
           )}
@@ -142,7 +143,7 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
             <div className="card-container bg-white space-y-3 border-l-4 border-l-primary-container">
               <div className="flex justify-between items-center border-b border-border-subtle pb-2">
                 <h2 className="text-base font-bold text-text-primary uppercase tracking-wide flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary-container">build</span>
+                  <AppIcon name="build" className="text-primary-container" />
                   Engineer Service Resolution
                 </h2>
                 <span className="text-xs text-text-secondary">
@@ -186,7 +187,7 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
             </div>
           ) : (
             <div className="card-container bg-slate-50 text-center py-6 text-sm text-slate-500">
-              <span className="material-symbols-outlined text-3xl mb-1 text-slate-400">engineering</span>
+              <AppIcon name="engineering" className="text-3xl mb-1 text-slate-400" />
               <p>Engineer has not submitted a service resolution yet.</p>
             </div>
           )}
@@ -196,7 +197,7 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
             <div className="card-container bg-emerald-50/60 border border-emerald-200 space-y-3">
               <div className="flex justify-between items-center border-b border-emerald-200 pb-2">
                 <h2 className="text-base font-bold text-emerald-900 uppercase tracking-wide flex items-center gap-2">
-                  <span className="material-symbols-outlined text-emerald-600">verified</span>
+                  <AppIcon name="verified" className="text-emerald-600" />
                   Customer Confirmation Details
                 </h2>
                 <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900">

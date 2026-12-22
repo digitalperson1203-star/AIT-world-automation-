@@ -1,3 +1,4 @@
+import AppIcon from '@/components/AppIcon';
 import React from 'react';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -53,7 +54,7 @@ export default async function EngineerDashboardPage() {
       <div className="space-y-4">
         {assignedTickets.length === 0 ? (
           <div className="card-container bg-white text-center py-12 text-slate-500">
-            <span className="material-symbols-outlined text-4xl text-slate-400 mb-2">assignment_turned_in</span>
+            <AppIcon name="assignment_turned_in" className="text-4xl text-slate-400 mb-2" />
             <p>No active tickets assigned to you right now.</p>
           </div>
         ) : (
@@ -110,7 +111,7 @@ export default async function EngineerDashboardPage() {
                   <div className="text-xs text-slate-500">
                     {t.resolutions.length > 0 ? (
                       <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                        <span className="material-symbols-outlined text-sm">check</span>
+                        <AppIcon name="check" className="text-sm" />
                         Resolution Submitted
                       </span>
                     ) : (

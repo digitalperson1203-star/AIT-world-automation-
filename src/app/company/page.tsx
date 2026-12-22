@@ -2,30 +2,30 @@ import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
 export default async function CompanyDashboardPage() {
   await requirePageSession('company');
-  const totalCustomers = await prisma.customer.count();
-  const openTickets = await prisma.ticket.count({
-    where: { status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED'] } },
-  });
-  const awaitingCustomer = await prisma.ticket.count({
-    where: { status: 'AWAITING_CUSTOMER' },
-  });
-  const closedTickets = await prisma.ticket.count({
-    where: { status: 'CLOSED' },
-  });
-
-  const recentTickets = await prisma.ticket.findMany({
-    include: {
-      customer: true,
-      engineer: true,
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 10,
-  });
+  const [totalCustomers, totals, recentTickets] = await Promise.all([
+    prisma.customer.count(),
+    prisma.ticket.groupBy({ by: ['status'], _count: true }),
+    prisma.ticket.findMany({
+      select: {
+        id: true, ticketNumber: true, productName: true, status: true, createdAt: true,
+        customer: { select: { companyName: true, customerCode: true } },
+        engineer: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
+    }),
+  ]);
+  const counts = new Map(totals.map(row => [row.status, row._count]));
+  const openTickets = ['NEW', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED']
+    .reduce((sum, status) => sum + (counts.get(status) ?? 0), 0);
+  const awaitingCustomer = counts.get('AWAITING_CUSTOMER') ?? 0;
+  const closedTickets = counts.get('CLOSED') ?? 0;
 
   return (
     <div className="space-y-6">
@@ -37,11 +37,11 @@ export default async function CompanyDashboardPage() {
         </div>
         <div className="flex items-center gap-3">
           <Link href="/company/customers" className="btn-secondary">
-            <span className="material-symbols-outlined text-base">people</span>
+            <AppIcon name="people" className="text-base" />
             Manage Customers
           </Link>
           <Link href="/company/tickets/create" className="btn-primary">
-            <span className="material-symbols-outlined text-base">add</span>
+            <AppIcon name="add" className="text-base" />
             Create Ticket
           </Link>
         </div>
@@ -55,7 +55,7 @@ export default async function CompanyDashboardPage() {
             <div className="text-3xl font-extrabold text-text-primary mt-1">{totalCustomers}</div>
           </div>
           <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
-            <span className="material-symbols-outlined">badge</span>
+            <AppIcon name="badge" className="text-xl" />
           </div>
         </div>
 
@@ -65,7 +65,7 @@ export default async function CompanyDashboardPage() {
             <div className="text-3xl font-extrabold text-blue-700 mt-1">{openTickets}</div>
           </div>
           <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center">
-            <span className="material-symbols-outlined">confirmation_number</span>
+            <AppIcon name="confirmation_number" className="text-xl" />
           </div>
         </div>
 
@@ -75,7 +75,7 @@ export default async function CompanyDashboardPage() {
             <div className="text-3xl font-extrabold text-amber-700 mt-1">{awaitingCustomer}</div>
           </div>
           <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center">
-            <span className="material-symbols-outlined">hourglass_top</span>
+            <AppIcon name="hourglass_top" className="text-xl" />
           </div>
         </div>
 
@@ -85,7 +85,7 @@ export default async function CompanyDashboardPage() {
             <div className="text-3xl font-extrabold text-emerald-700 mt-1">{closedTickets}</div>
           </div>
           <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-            <span className="material-symbols-outlined">check_circle</span>
+            <AppIcon name="check_circle" className="text-xl" />
           </div>
         </div>
       </div>

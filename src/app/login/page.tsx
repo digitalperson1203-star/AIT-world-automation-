@@ -1,5 +1,6 @@
 'use client';
 
+import AppIcon from '@/components/AppIcon';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useRole } from '@/context/RoleContext';
@@ -207,7 +208,7 @@ export default function UnifiedLoginPage() {
         {/* Error Notification */}
         {errorMsg && (
           <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-800 flex items-center gap-2">
-            <span className="material-symbols-outlined text-sm text-red-600">error</span>
+            <AppIcon name="error" className="text-sm text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}

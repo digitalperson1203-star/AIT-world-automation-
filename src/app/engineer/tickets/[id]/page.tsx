@@ -1,5 +1,6 @@
 'use client';
 
+import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -188,7 +189,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
         <div className="card-container bg-blue-50/80 border border-blue-300 p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <h3 className="font-bold text-blue-900 text-base flex items-center gap-2">
-              <span className="material-symbols-outlined text-blue-700">play_circle</span>
+              <AppIcon name="play_circle" className="text-blue-700" />
               Ready to begin diagnostics or service?
             </h3>
             <p className="text-xs text-blue-800 mt-1">
@@ -210,7 +211,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
       {submittedSuccess || ticket.status === 'AWAITING_CUSTOMER' ? (
         <div className="card-container bg-orange-50/70 border border-orange-300 p-6 text-center space-y-4">
           <div className="w-12 h-12 bg-orange-100 text-orange-700 rounded-full flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-3xl">hourglass_top</span>
+            <AppIcon name="hourglass_top" className="text-3xl" />
           </div>
           <h2 className="text-xl font-bold text-orange-950">Resolution Submitted Successfully</h2>
           <p className="text-sm text-orange-900 max-w-lg mx-auto leading-relaxed">
@@ -232,7 +233,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
         <form onSubmit={handleSubmitResolution} className="card-container bg-white p-6 space-y-5">
           <div className="border-b border-border-subtle pb-3">
             <h2 className="text-base font-bold text-text-primary uppercase tracking-wide flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary-container">build</span>
+              <AppIcon name="build" className="text-primary-container" />
               Service Resolution Entry
             </h2>
             <p className="text-xs text-text-secondary">
@@ -295,7 +296,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
           </div>
 
           <div className="p-3 bg-blue-50 border border-blue-200 rounded text-xs text-blue-900 flex items-center gap-2">
-            <span className="material-symbols-outlined text-blue-600">info</span>
+            <AppIcon name="info" className="text-blue-600" />
             <span>
               <strong>Note:</strong> Engineers cannot close tickets directly. Submitting resolution will request customer OTP verification.
             </span>
@@ -310,7 +311,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
               disabled={submitting}
               className="btn-primary"
             >
-              <span className="material-symbols-outlined text-sm">send</span>
+              <AppIcon name="send" className="text-sm" />
               {submitting ? 'Submitting Resolution...' : 'Submit Resolution'}
             </button>
           </div>

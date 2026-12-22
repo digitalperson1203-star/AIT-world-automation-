@@ -1,5 +1,6 @@
 'use client';
 
+import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -13,6 +14,7 @@ export default function Header() {
   const [sheetsStatus, setSheetsStatus] = useState<string>('Not Connected');
   const [isSynced, setIsSynced] = useState<boolean>(false);
 
+  const showCompanyStatus = role === 'company' && pathname.startsWith('/company');
   useEffect(() => {
     async function checkSheets() {
       try {
@@ -30,10 +32,10 @@ export default function Header() {
         setIsSynced(false);
       }
     }
-    if (role === 'company') {
+    if (showCompanyStatus) {
       checkSheets();
     }
-  }, [role]);
+  }, [showCompanyStatus]);
 
   const handleRoleChange = (newRole: 'company' | 'engineer' | 'customer') => {
     setRole(newRole);
@@ -181,7 +183,7 @@ export default function Header() {
                   Google Sheets: {sheetsStatus}
                 </span>
                 <Link href="/company/tickets/create" className="btn-primary">
-                  <span className="material-symbols-outlined text-sm">add</span>
+                  <AppIcon name="add" className="text-sm" />
                   Create Ticket
                 </Link>
               </div>
@@ -201,7 +203,7 @@ export default function Header() {
               className="text-xs font-semibold text-slate-500 hover:text-red-700 p-2 rounded hover:bg-slate-100 flex items-center gap-1 transition-colors border border-slate-200"
               title="Sign Out"
             >
-              <span className="material-symbols-outlined text-base">logout</span>
+              <AppIcon name="logout" className="text-base" />
               <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>

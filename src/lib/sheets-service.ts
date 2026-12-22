@@ -181,20 +181,16 @@ export async function syncTicketToGoogleSheets(ticketId: string): Promise<void> 
  */
 export async function getSheetsSyncStatus() {
   const configured = isGoogleSheetsConfigured();
-  const [totalTickets, syncedCount, failedCount, notConfiguredCount] = await Promise.all([
-    prisma.ticket.count(),
-    prisma.ticket.count({ where: { sheetSyncStatus: 'SYNCED' } }),
-    prisma.ticket.count({ where: { sheetSyncStatus: 'FAILED' } }),
-    prisma.ticket.count({ where: { sheetSyncStatus: 'NOT_CONFIGURED' } }),
-  ]);
+  const groups = await prisma.ticket.groupBy({ by: ['sheetSyncStatus'], _count: true });
+  const counts = new Map(groups.map(row => [row.sheetSyncStatus, row._count]));
 
   return {
     isConfigured: configured,
     statusText: configured ? 'Configured & Active' : 'Not Configured (Credentials Missing)',
-    totalTickets,
-    syncedCount,
-    failedCount,
-    notConfiguredCount,
+    totalTickets: groups.reduce((sum, row) => sum + row._count, 0),
+    syncedCount: counts.get('SYNCED') ?? 0,
+    failedCount: counts.get('FAILED') ?? 0,
+    notConfiguredCount: counts.get('NOT_CONFIGURED') ?? 0,
   };
 }
 

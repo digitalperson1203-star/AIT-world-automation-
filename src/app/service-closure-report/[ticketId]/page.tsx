@@ -1,3 +1,4 @@
+import AppIcon from '@/components/AppIcon';
 import React from 'react';
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
@@ -23,7 +24,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
       <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 text-slate-800">
         <div className="card-container max-w-md w-full bg-white p-8 text-center space-y-4 shadow-md rounded-lg border border-border-subtle">
           <div className="w-12 h-12 bg-red-100 text-red-700 rounded-full flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-3xl">lock</span>
+            <AppIcon name="lock" className="text-3xl" />
           </div>
           <h1 className="text-xl font-bold text-slate-900">Authentication Required</h1>
           <p className="text-sm text-slate-600">
@@ -68,7 +69,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
       <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 text-slate-800">
         <div className="card-container max-w-md w-full bg-white p-8 text-center space-y-4 shadow-md rounded-lg border border-border-subtle">
           <div className="w-12 h-12 bg-amber-100 text-amber-800 rounded-full flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-3xl">gpp_bad</span>
+            <AppIcon name="gpp_bad" className="text-3xl" />
           </div>
           <h1 className="text-xl font-bold text-slate-900">Access Restricted</h1>
           <p className="text-sm text-slate-600">
@@ -89,7 +90,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
       <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 text-slate-800">
         <div className="card-container max-w-md w-full bg-white p-8 text-center space-y-4 shadow-md rounded-lg border border-border-subtle">
           <div className="w-12 h-12 bg-amber-100 text-amber-800 rounded-full flex items-center justify-center mx-auto">
-            <span className="material-symbols-outlined text-3xl">gpp_bad</span>
+            <AppIcon name="gpp_bad" className="text-3xl" />
           </div>
           <h1 className="text-xl font-bold text-slate-900">Access Restricted</h1>
           <p className="text-sm text-slate-600">
@@ -214,7 +215,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
                 </>
               ) : (
                 <div className="w-28 h-24 bg-slate-100 border border-slate-200 flex flex-col items-center justify-center p-2 text-center">
-                  <span className="material-symbols-outlined text-slate-400 text-xl">qr_code_2</span>
+                  <AppIcon name="qr_code_2" className="text-slate-400 text-xl" />
                   <span className="text-[9px] text-slate-500 mt-1 font-medium">QR Pending Confirmation</span>
                 </div>
               )}
@@ -307,9 +308,10 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
             <section className={`border rounded p-5 ${statusBannerBg}`}>
               <div className="flex items-center justify-between mb-3 border-b pb-2">
                 <div className="flex items-center gap-2">
-                  <span className={`material-symbols-outlined text-xl ${ticket.status === 'CLOSED' ? 'text-emerald-700' : ticket.status === 'REOPENED' ? 'text-red-700' : 'text-amber-700'}`}>
-                    {ticket.status === 'CLOSED' ? 'verified' : ticket.status === 'REOPENED' ? 'replay' : 'pending_actions'}
-                  </span>
+                  <AppIcon
+                    name={ticket.status === 'CLOSED' ? 'verified' : ticket.status === 'REOPENED' ? 'replay' : 'pending_actions'}
+                    className={`text-xl ${ticket.status === 'CLOSED' ? 'text-emerald-700' : ticket.status === 'REOPENED' ? 'text-red-700' : 'text-amber-700'}`}
+                  />
                   <h2 className="text-base font-bold tracking-tight uppercase">
                     4. Customer Verification &amp; Confirmation Status
                   </h2>
