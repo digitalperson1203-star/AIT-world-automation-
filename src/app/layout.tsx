@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import '@fontsource-variable/inter/wght.css';
 import './globals.css';
-import { RoleProvider } from '@/context/RoleContext';
+import { getSession } from '@/lib/auth-session';
 import Header from '@/components/Header';
 
 export const metadata: Metadata = {
@@ -9,16 +9,16 @@ export const metadata: Metadata = {
   description: 'Customer service portal for AIT WORLD AUTOMATION.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await getSession();
   return (
     <html lang="en">
       <body className="bg-background text-on-surface antialiased flex flex-col min-h-screen">
-        <RoleProvider>
-          <Header />
+          {session && <Header role={session.role} />}
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
             {children}
           </main>
@@ -36,7 +36,6 @@ export default function RootLayout({
               </div>
             </div>
           </footer>
-        </RoleProvider>
       </body>
     </html>
   );

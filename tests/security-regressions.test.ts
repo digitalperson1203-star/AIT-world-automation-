@@ -15,7 +15,7 @@ import { getClientIp } from '../src/lib/security-audit';
 import { checkRateLimit, recordFailedAttempt } from '../src/lib/rate-limit';
 import { generateAndSendOtp, verifyOtp } from '../src/lib/otp-service';
 import { buildSheetRow } from '../src/lib/sheets-service';
-import { sendTicketCreatedNotification } from '../src/lib/email-service';
+import { sendCustomerOtpEmail, sendTicketCreatedNotification } from '../src/lib/email-service';
 import { parseJsonWithLimit } from '../src/lib/payload-guard';
 
 import { POST as loginPost } from '../src/app/api/auth/login/route';
@@ -41,7 +41,10 @@ describe('Security & Concurrency Regression Suite (No-DB Fake Prisma)', () => {
   beforeEach(() => {
     resetFakePrisma();
     delete process.env.TRUST_PROXY;
+    delete process.env.RESEND_API_KEY;
     delete process.env.EMAIL_PROVIDER_API_KEY;
+    process.env.RESEND_DOMAIN_VERIFIED = 'false';
+    delete process.env.RESEND_TEST_RECIPIENT;
     process.env.COMPANY_ADMIN_PASSWORD = 'test-admin-pass-change-me';
     delete process.env.COMPANY_ADMIN_PASSWORD_HASH;
   });
@@ -170,7 +173,10 @@ describe('Security & Concurrency Regression Suite (No-DB Fake Prisma)', () => {
     assert.equal(validRace.filter((r) => r.success).length, 1);
   });
 
-  it('9. POST /api/auth/otp prevents open-relay OTP creation, user enumeration, and alias quota bypass', async () => {
+  it('9. POST /api/auth/otp prevents open-relay OTP creation, user enumeration, and alias quota bypass', async (t) => {
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'accepted' }));
+    process.env.RESEND_API_KEY = crypto.randomUUID();
+    process.env.RESEND_TEST_RECIPIENT = 'service@abcindustries.com';
     fakeDbState.customer.push({
       id: 'cus-1',
       customerCode: 'CUS-000124',
@@ -514,7 +520,8 @@ describe('Security & Concurrency Regression Suite (No-DB Fake Prisma)', () => {
     const origFetch = globalThis.fetch;
     const prevApiKey = process.env.EMAIL_PROVIDER_API_KEY;
     let capturedBody: any = null;
-    process.env.EMAIL_PROVIDER_API_KEY = 'test-key';
+    process.env.EMAIL_PROVIDER_API_KEY = crypto.randomUUID();
+    process.env.RESEND_TEST_RECIPIENT = 'xss@example.com';
     globalThis.fetch = (async (_url: any, init: any) => {
       capturedBody = JSON.parse(init.body);
       return new Response('{}', { status: 200 });
@@ -583,6 +590,50 @@ describe('Security & Concurrency Regression Suite (No-DB Fake Prisma)', () => {
     });
     const res = await uploadPost(req);
     assert.equal(res.status, 403);
+  });
+
+  it('17. sendCustomerOtpEmail calls Resend using RESEND_API_KEY with onboarding@resend.dev test sender', async () => {
+    const origFetch = globalThis.fetch;
+    const prevResendKey = process.env.RESEND_API_KEY;
+    const prevLegacyKey = process.env.EMAIL_PROVIDER_API_KEY;
+    const prevFrom = process.env.EMAIL_FROM_ADDRESS;
+    const prevSmtpFrom = process.env.SMTP_FROM;
+    const prevResendFrom = process.env.RESEND_FROM_EMAIL;
+
+    process.env.RESEND_API_KEY = crypto.randomUUID();
+    process.env.RESEND_TEST_RECIPIENT = 'customer@example.com';
+    delete process.env.EMAIL_PROVIDER_API_KEY;
+    delete process.env.EMAIL_FROM_ADDRESS;
+    delete process.env.SMTP_FROM;
+    delete process.env.RESEND_FROM_EMAIL;
+
+    let capturedUrl = '';
+    let capturedAuth = '';
+    let capturedBody: any = null;
+
+    globalThis.fetch = (async (url: any, init: any) => {
+      capturedUrl = String(url);
+      capturedAuth = init.headers?.Authorization || init.headers?.authorization || '';
+      capturedBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({ id: 'email_123' }), { status: 200 });
+    }) as any;
+
+    try {
+      const result = await sendCustomerOtpEmail('CUS-000124', 'customer@example.com');
+      assert.equal(result.success, true);
+      assert.equal(capturedUrl, 'https://api.resend.com/emails');
+      assert.ok(capturedAuth === 'Bearer ' + process.env.RESEND_API_KEY);
+      assert.equal(capturedBody.from, 'AIT WORLD AUTOMATION <onboarding@resend.dev>');
+      assert.deepEqual(capturedBody.to, ['customer@example.com']);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResendKey;
+      if (prevLegacyKey !== undefined) process.env.EMAIL_PROVIDER_API_KEY = prevLegacyKey;
+      if (prevFrom !== undefined) process.env.EMAIL_FROM_ADDRESS = prevFrom;
+      if (prevSmtpFrom !== undefined) process.env.SMTP_FROM = prevSmtpFrom;
+      if (prevResendFrom !== undefined) process.env.RESEND_FROM_EMAIL = prevResendFrom;
+    }
   });
 });
 

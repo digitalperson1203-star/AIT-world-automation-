@@ -1,3 +1,4 @@
+import { checkRateLimit, recordFailedAttempt } from '@/lib/rate-limit';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, requireTicketAccess, verifyRequestOrigin } from '@/lib/auth-guard';
@@ -32,6 +33,11 @@ export async function POST(request: Request) {
     // Verify session has access to this ticket before dispatching notification
     requireTicketAccess(ticket, session);
 
+    const key = 'ticket-email:' + ticket.id;
+    const options = { maxAttempts: 3, lockoutMinutes: 10 };
+    if (!(await checkRateLimit(key, options)).allowed || (await recordFailedAttempt(key, options)).overBudget) {
+      throw new HttpError(429, 'Too many notifications. Please retry later.');
+    }
     const result = await sendTicketCreatedNotification(ticket.id);
     return NextResponse.json(result);
   } catch (err: any) {

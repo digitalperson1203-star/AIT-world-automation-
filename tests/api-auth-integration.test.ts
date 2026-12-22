@@ -389,8 +389,8 @@ describe('HTTP API Authorization & Integration Tests', () => {
   describe('6, 7, 8. OTP Security Verification Tests', () => {
     it('6. OTP wrong -> rejected (401)', async () => {
       // Store a valid OTP in db
-      const target = 'TEST-OTP-SECURITY-TARGET';
-      const rawOtp = '654321';
+      const target = customerA.customerCode;
+      const rawOtp = crypto.randomInt(100000, 1000000).toString();
       const otpHash = crypto.createHash('sha256').update(rawOtp).digest('hex');
       await prisma.otpStore.deleteMany({ where: { target } });
       await prisma.otpStore.create({
@@ -403,7 +403,7 @@ describe('HTTP API Authorization & Integration Tests', () => {
 
       // Submit incorrect OTP
       const req = createRequest('/api/auth/otp', 'POST', {
-        body: { action: 'verify', target, otp: '000000' },
+        body: { action: 'verify', target, otp: String((Number(rawOtp) + 1) % 1000000).padStart(6, '0') },
       });
       const res = await otpHandler(req);
       assert.equal(res.status, 401);
@@ -413,8 +413,8 @@ describe('HTTP API Authorization & Integration Tests', () => {
     });
 
     it('7. OTP expired -> rejected (401)', async () => {
-      const target = 'TEST-EXPIRED-TARGET';
-      const rawOtp = '777888';
+      const target = customerA.customerCode;
+      const rawOtp = crypto.randomInt(100000, 1000000).toString();
       const otpHash = crypto.createHash('sha256').update(rawOtp).digest('hex');
       await prisma.otpStore.deleteMany({ where: { target } });
       // Create record that expired 5 minutes ago
@@ -437,8 +437,8 @@ describe('HTTP API Authorization & Integration Tests', () => {
     });
 
     it('8. OTP reused -> rejected (401)', async () => {
-      const target = 'TEST-REUSE-TARGET';
-      const rawOtp = '888999';
+      const target = customerA.customerCode;
+      const rawOtp = crypto.randomInt(100000, 1000000).toString();
       const otpHash = crypto.createHash('sha256').update(rawOtp).digest('hex');
       await prisma.otpStore.deleteMany({ where: { target } });
       await prisma.otpStore.create({

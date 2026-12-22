@@ -1,8 +1,8 @@
 'use client';
 
-import AppIcon from '@/components/AppIcon';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import AppIcon from '@/components/AppIcon';
 
 interface Customer {
   id: string;
@@ -11,6 +11,9 @@ interface Customer {
   companyName: string;
   mobile: string;
   email: string;
+  otpEligible: boolean;
+  otpSetupMissing: boolean;
+  otpTestMode: boolean;
   address: string;
   createdAt: string;
   tickets: any[];
@@ -31,27 +34,65 @@ export default function CustomerManagementPage() {
   const [submitting, setSubmitting] = useState(false);
   const [createdCustomer, setCreatedCustomer] = useState<Customer | null>(null);
 
+  const [formError, setFormError] = useState('');
+  const [listError, setListError] = useState('');
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const closeModal = useCallback(() => {
+    if (!submitting) setShowAddModal(false);
+  }, [submitting]);
+
+  useEffect(() => {
+    if (!showAddModal) return;
+    const node = dialog.current!;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    node.showModal();
+    return () => {
+      node.close();
+      document.body.style.overflow = overflow;
+    };
+  }, [showAddModal]);
+
+  useEffect(() => {
+    if (createdCustomer) {
+      dialog.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      dialog.current?.scrollTo(0, 0);
+    }
+  }, [createdCustomer]);
+
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
       try {
-        const res = await fetch('/api/customers?query=' + encodeURIComponent(searchQuery), { signal });
+        const res = await fetch('/api/customers?page=' + page + '&query=' + encodeURIComponent(searchQuery), { signal });
         const data = await res.json();
-        if (!signal.aborted && data.success) setCustomers(data.customers);
-      } catch (error) {
-        if (!signal.aborted) console.error(error);
+        if (signal.aborted) return;
+        if (!res.ok || !data.success) throw new Error();
+        setListError('');
+        setCustomers(data.customers);
+        setPages(Math.max(1, data.pagination.totalPages));
+      } catch {
+        if (!signal.aborted) setListError('Could not load customers. Please retry.');
       } finally {
         if (!signal.aborted) setLoading(false);
       }
     }
     void load();
     return () => controller.abort();
-  }, [searchQuery, refresh]);
+  }, [searchQuery, refresh, page]);
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setFormError('');
+    if (!companyName.trim() || !name.trim()) {
+      setFormError('Enter a company and contact name.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/customers', {
@@ -60,23 +101,33 @@ export default function CustomerManagementPage() {
         body: JSON.stringify({ name, companyName, mobile, email, address }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success && data.customer) {
         setCreatedCustomer(data.customer);
+        setName('');
+        setCompanyName('');
+        setAddress('');
+        setEmail('');
+        setMobile('');
+        setPage(1);
+        setSearchQuery('');
         setRefresh(value => value + 1);
       } else {
-        alert(data.message || 'Failed to create customer');
+        setFormError(data.message || 'Failed to create customer');
       }
-    } catch (err) {
-      console.error(err);
-      alert('Error creating customer');
+    } catch {
+      setFormError('Could not confirm creation. Check the customer list before retrying.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    alert(`Copied ${text} to clipboard!`);
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      alert('Customer ID copied.');
+    } catch {
+      alert('Select the customer ID and copy it manually.');
+    }
   };
 
   return (
@@ -89,6 +140,7 @@ export default function CustomerManagementPage() {
         </div>
         <button
           onClick={() => {
+            setFormError('');
             setCreatedCustomer(null);
             setShowAddModal(true);
           }}
@@ -106,8 +158,8 @@ export default function CustomerManagementPage() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => { setLoading(true); setSearchQuery(e.target.value); }}
-            placeholder="Search by Customer ID (e.g. CUS-000124), Company Name, Mobile, Email, or Ticket ID..."
+            onChange={(e) => { setLoading(true); setPage(1); setSearchQuery(e.target.value); }}
+            placeholder="Search by Customer ID (e.g. CUS-000124), Franchisee Name, Mobile, Email, or Ticket ID..."
             className="w-full pl-10 pr-4 py-2 border border-border-subtle rounded-md text-sm focus:outline-none focus:border-primary-container"
           />
         </div>
@@ -120,7 +172,7 @@ export default function CustomerManagementPage() {
             <thead className="bg-slate-100 text-xs font-bold uppercase text-text-secondary border-b border-border-subtle">
               <tr>
                 <th className="py-3 px-4">Permanent Customer ID</th>
-                <th className="py-3 px-4">Company Name</th>
+                <th className="py-3 px-4">Franchisee Name</th>
                 <th className="py-3 px-4">Contact Person</th>
                 <th className="py-3 px-4">Mobile &amp; Email</th>
                 <th className="py-3 px-4">Total Tickets</th>
@@ -134,6 +186,10 @@ export default function CustomerManagementPage() {
                     Loading customers...
                   </td>
                 </tr>
+              ) : listError ? (
+                <tr><td colSpan={6} className="p-4 text-center" role="alert">
+                  {listError} <button className="btn-secondary" onClick={() => { setLoading(true); setRefresh(v => v + 1); }}>Retry</button>
+                </td></tr>
               ) : customers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8 text-slate-500 text-sm">
@@ -155,6 +211,11 @@ export default function CustomerManagementPage() {
                     <td className="py-3.5 px-4 text-xs text-text-secondary">
                       <div>{c.mobile}</div>
                       <div>{c.email}</div>
+                      <span className={`mt-1 inline-block rounded px-2 py-1 font-semibold ${c.otpEligible ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+                        {c.otpSetupMissing ? 'OTP unavailable · Setup incomplete'
+                          : c.otpEligible ? 'Eligible for OTP' : 'Not eligible for OTP'}
+                        {c.otpTestMode && !c.otpSetupMissing && ' · Test mode'}
+                      </span>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-800">
@@ -177,72 +238,103 @@ export default function CustomerManagementPage() {
         </div>
       </div>
 
-      {/* Add Customer Modal */}
+      {pages > 1 && !listError && (
+        <div className="flex items-center justify-center gap-2 text-sm">
+          <button disabled={loading || page <= 1} className="btn-secondary" onClick={() => { setLoading(true); setPage(page - 1); }}>Previous</button>
+          <span>{page} / {pages}</span>
+          <button disabled={loading || page >= pages} className="btn-secondary" onClick={() => { setLoading(true); setPage(page + 1); }}>Next</button>
+        </div>
+      )}
+
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white max-w-lg w-full rounded-lg shadow-xl border border-border-subtle overflow-hidden">
+        <dialog
+          ref={dialog}
+          className="m-auto w-[calc(100%-1.5rem)] max-w-lg max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] overflow-y-auto overscroll-contain rounded-lg bg-white p-0 shadow-xl backdrop:bg-black/50"
+          onCancel={e => { e.preventDefault(); closeModal(); }}
+          onClick={e => { if (e.target === e.currentTarget) closeModal(); }}
+          aria-label={createdCustomer ? 'Customer Created Successfully' : 'Create New Customer'}
+        >
+          <div className="min-w-0 break-words">
             {createdCustomer ? (
               /* Success Screen */
-              <div className="p-6 text-center space-y-4">
-                <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-                  <AppIcon name="check_circle" className="text-3xl" />
-                </div>
-                <h3 className="text-xl font-bold text-text-primary">Customer Created Successfully</h3>
-                
-                <div className="bg-slate-50 border border-border-subtle p-4 rounded text-center">
-                  <div className="text-xs text-text-secondary uppercase font-semibold">Permanent Customer ID</div>
-                  <div className="text-2xl font-mono font-extrabold text-primary-container mt-1">
-                    {createdCustomer.customerCode}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">Use this ID for all future service tickets.</p>
+              <div className="p-4 sm:p-6 space-y-4">
+                <div className="flex justify-between items-center border-b border-border-subtle pb-3">
+                  <h3 className="text-base sm:text-lg font-bold text-text-primary">Customer Created</h3>
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    disabled={submitting}
+                    aria-label="Close modal"
+                    className="text-slate-400 hover:text-slate-600 p-1 rounded"
+                  >
+                    <AppIcon name="close" />
+                  </button>
                 </div>
 
-                <div className="flex justify-center gap-3 pt-2">
-                  <button
-                    onClick={() => copyToClipboard(createdCustomer.customerCode)}
-                    className="btn-secondary text-xs"
-                  >
-                    <AppIcon name="content_copy" className="text-sm" />
-                    Copy Customer ID
-                  </button>
-                  <Link
-                    href={`/company/customers/${createdCustomer.id}`}
-                    onClick={() => setShowAddModal(false)}
-                    className="btn-secondary text-xs"
-                  >
-                    View Customer
-                  </Link>
-                  <Link
-                    href={`/company/tickets/create?customerId=${createdCustomer.id}`}
-                    onClick={() => setShowAddModal(false)}
-                    className="btn-primary text-xs"
-                  >
-                    Create Ticket
-                  </Link>
+                <div className="text-center space-y-4">
+                  <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                    <AppIcon name="check_circle" className="text-3xl" />
+                  </div>
+                  <h4 className="text-lg sm:text-xl font-bold text-text-primary">Customer Created Successfully</h4>
+
+                  <div className="bg-slate-50 border border-border-subtle p-4 rounded text-center">
+                    <div className="text-xs text-text-secondary uppercase font-semibold">Permanent Customer ID</div>
+                    <div className="text-xl sm:text-2xl font-mono font-extrabold text-primary-container mt-1 break-all">
+                      {createdCustomer.customerCode}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">Use this ID for all future service tickets.</p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap justify-center gap-2 sm:gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(createdCustomer.customerCode)}
+                      className="btn-secondary text-xs w-full sm:w-auto"
+                    >
+                      <AppIcon name="content_copy" className="text-sm" />
+                      Copy Customer ID
+                    </button>
+                    <Link
+                      href={`/company/customers/${createdCustomer.id}`}
+                      onClick={closeModal}
+                      className="btn-secondary text-xs w-full sm:w-auto"
+                    >
+                      View Customer
+                    </Link>
+                    <Link
+                      href={`/company/tickets/create?customerId=${createdCustomer.id}`}
+                      onClick={closeModal}
+                      className="btn-primary text-xs w-full sm:w-auto"
+                    >
+                      Create Ticket
+                    </Link>
+                  </div>
                 </div>
               </div>
             ) : (
               /* Form Screen */
-              <form onSubmit={handleCreateCustomer} className="p-6 space-y-4">
+              <form onSubmit={handleCreateCustomer} className="p-4 sm:p-6 space-y-4">
                 <div className="flex justify-between items-center border-b border-border-subtle pb-3">
-                  <h3 className="text-lg font-bold text-text-primary">Create New Customer</h3>
+                  <h3 className="text-base sm:text-lg font-bold text-text-primary">Create New Customer</h3>
                   <button
                     type="button"
-                    onClick={() => setShowAddModal(false)}
-                    className="text-slate-400 hover:text-slate-600"
+                    onClick={closeModal}
+                    disabled={submitting}
+                    aria-label="Close modal"
+                    className="text-slate-400 hover:text-slate-600 p-1 rounded"
                   >
-                    <AppIcon name="close" className="text-xl" />
+                    <AppIcon name="close" />
                   </button>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1">Company Name *</label>
+                  <label className="block text-xs font-semibold text-text-secondary mb-1">Franchisee Name *</label>
                   <input
                     type="text"
                     required
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. ABC Industries Pvt Ltd"
+                    placeholder="e.g. ABC Surat"
                     className="w-full p-2 border border-border-subtle rounded text-sm"
                   />
                 </div>
@@ -259,7 +351,7 @@ export default function CustomerManagementPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-text-secondary mb-1">Mobile Number *</label>
                     <input
@@ -278,7 +370,7 @@ export default function CustomerManagementPage() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="service@company.com"
+                      placeholder="service@example.com"
                       className="w-full p-2 border border-border-subtle rounded text-sm"
                     />
                   </div>
@@ -295,22 +387,24 @@ export default function CustomerManagementPage() {
                   />
                 </div>
 
-                <div className="pt-3 border-t border-border-subtle flex justify-end gap-3">
+                {formError && <p role="alert" className="text-sm text-red-700">{formError}</p>}
+                <div className="pt-3 border-t border-border-subtle flex flex-col-reverse sm:flex-row justify-end gap-2 sm:gap-3">
                   <button
                     type="button"
-                    onClick={() => setShowAddModal(false)}
-                    className="btn-secondary"
+                    onClick={closeModal}
+                    disabled={submitting}
+                    className="btn-secondary w-full sm:w-auto"
                   >
                     Cancel
                   </button>
-                  <button type="submit" disabled={submitting} className="btn-primary">
+                  <button type="submit" disabled={submitting} className="btn-primary w-full sm:w-auto">
                     {submitting ? 'Generating Customer ID...' : 'Generate Customer ID'}
                   </button>
                 </div>
               </form>
             )}
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

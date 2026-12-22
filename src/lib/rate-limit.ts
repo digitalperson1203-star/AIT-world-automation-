@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 
 const DEFAULT_MAX_ATTEMPTS = 5;
@@ -10,6 +11,7 @@ export interface RateLimitOptions {
 
 export interface RateLimitResult {
   allowed: boolean;
+  overBudget?: boolean;
   remainingAttempts: number;
   lockedUntil?: Date | null;
   message?: string;
@@ -26,6 +28,13 @@ export async function checkRateLimit(key: string, options?: RateLimitOptions): P
   });
 
   if (!record) {
+    return { allowed: true, remainingAttempts: maxAttempts };
+  }
+
+  // A partially used quota must expire even if the threshold is never reached.
+  const windowStart = new Date(now.getTime() - (options?.lockoutMinutes ?? DEFAULT_LOCKOUT_MINUTES) * 60000);
+  if (!record.lockedUntil && record.createdAt <= windowStart) {
+    await prisma.loginAttempt.deleteMany({ where: { key, lockedUntil: null, createdAt: { lte: windowStart } } });
     return { allowed: true, remainingAttempts: maxAttempts };
   }
 
@@ -58,19 +67,19 @@ export async function checkRateLimit(key: string, options?: RateLimitOptions): P
 /**
  * Atomically records a failed/rate-limited attempt for the given key and enforces lockout upon reaching the threshold.
  */
-export async function recordFailedAttempt(key: string, options?: RateLimitOptions): Promise<RateLimitResult> {
+export async function recordFailedAttempt(key: string, options?: RateLimitOptions, db: Prisma.TransactionClient = prisma): Promise<RateLimitResult> {
   const maxAttempts = options?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const lockoutMinutes = options?.lockoutMinutes ?? DEFAULT_LOCKOUT_MINUTES;
   const now = new Date();
 
   // Clear any previously expired lockout atomically before counting
-  await prisma.loginAttempt.deleteMany({
+  await db.loginAttempt.deleteMany({
     where: { key, lockedUntil: { lte: now } },
   });
 
   let updated;
   try {
-    updated = await prisma.loginAttempt.upsert({
+    updated = await db.loginAttempt.upsert({
       where: { key },
       create: {
         key,
@@ -84,7 +93,7 @@ export async function recordFailedAttempt(key: string, options?: RateLimitOption
   } catch (err: any) {
     // Handle concurrent create race (P2002) by falling back to atomic increment update
     if (err?.code === 'P2002') {
-      updated = await prisma.loginAttempt.update({
+      updated = await db.loginAttempt.update({
         where: { key },
         data: { attempts: { increment: 1 } },
       });
@@ -99,7 +108,7 @@ export async function recordFailedAttempt(key: string, options?: RateLimitOption
         ? updated.lockedUntil
         : new Date(now.getTime() + lockoutMinutes * 60 * 1000);
 
-    await prisma.loginAttempt.updateMany({
+    await db.loginAttempt.updateMany({
       where: {
         key,
         attempts: { gte: maxAttempts },
@@ -110,6 +119,7 @@ export async function recordFailedAttempt(key: string, options?: RateLimitOption
 
     return {
       allowed: false,
+      overBudget: updated.attempts > maxAttempts,
       remainingAttempts: 0,
       lockedUntil,
       message: `Too many failed login attempts. Temporarily locked out for ${lockoutMinutes} minutes.`,
@@ -132,7 +142,7 @@ export async function clearFailedAttempts(key: string): Promise<void> {
     await prisma.loginAttempt.deleteMany({
       where: { key },
     });
-  } catch (error) {
-    console.error('Failed to clear login attempts:', error);
+  } catch {
+    console.error('Failed to clear login attempts');
   }
 }

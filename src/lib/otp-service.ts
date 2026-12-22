@@ -1,5 +1,4 @@
 import { prisma } from './prisma';
-import { logger } from './logger';
 import { checkRateLimit, recordFailedAttempt } from './rate-limit';
 import crypto from 'crypto';
 
@@ -11,22 +10,8 @@ function hashOtp(otp: string): string {
   return crypto.createHash('sha256').update(otp.trim()).digest('hex');
 }
 
-/**
- * Checks if demo bypass is permitted.
- * Strict fail-closed design: NEVER enabled in production under any circumstances.
- */
-export function isDemoBypassEnabled(): boolean {
-  if (process.env.NODE_ENV === 'production') {
-    return false;
-  }
-  return process.env.ENABLE_DEV_DEMO_BYPASS === 'true';
-}
-
-/**
- * Generates a cryptographically secure 6-digit OTP and saves its hash in the database.
- * Never logs or exposes raw OTP in production.
- */
-export async function generateAndSendOtp(target: string): Promise<{ success: boolean; message: string; rawOtp?: string; devOtp?: string }> {
+// Server-only delivery data. Never serialize this result in a route response.
+export async function generateAndSendOtp(target: string): Promise<{ success: boolean; message: string; rawOtp?: string; recordId?: string }> {
   const cleanTarget = target.trim();
   const rateLimitKey = `otp-send:${cleanTarget}`;
   const rateCheck = await checkRateLimit(rateLimitKey, {
@@ -41,55 +26,29 @@ export async function generateAndSendOtp(target: string): Promise<{ success: boo
     };
   }
 
-  const tenMinutesAgo = new Date(Date.now() - OTP_SEND_WINDOW_MINUTES * 60 * 1000);
-
-  // Also check otpStore count as defense-in-depth
-  const recentRequestsCount = await prisma.otpStore.count({
-    where: {
-      target: cleanTarget,
-      createdAt: { gte: tenMinutesAgo },
-    },
-  });
-
-  if (recentRequestsCount >= MAX_OTP_SEND_REQUESTS) {
-    return {
-      success: false,
-      message: 'Too many OTP requests. Please wait 10 minutes before requesting a new code.',
-    };
-  }
-
-  // Record send quota atomically (persists even after OTP consumption/deletion)
-  await recordFailedAttempt(rateLimitKey, {
-    maxAttempts: MAX_OTP_SEND_REQUESTS,
-    lockoutMinutes: OTP_SEND_WINDOW_MINUTES,
-  });
-
   // Cryptographically secure 6-digit OTP
   const otp = crypto.randomInt(100000, 1000000).toString();
   const otpHash = hashOtp(otp);
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins expiry
 
-  // Invalidate prior unused OTPs for this target so only one code is active
-  await prisma.otpStore.deleteMany({ where: { target: cleanTarget } });
-
-  // Store in database with hash and zero attempts
-  await prisma.otpStore.create({
-    data: {
-      target: cleanTarget,
-      otpHash,
-      attempts: 0,
-      expiresAt,
-    },
+  const record = await prisma.$transaction(async tx => {
+    // Serialize issuance across server processes, including the first request.
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${rateLimitKey}))`;
+    const quota = await recordFailedAttempt(rateLimitKey, {
+      maxAttempts: MAX_OTP_SEND_REQUESTS,
+      lockoutMinutes: OTP_SEND_WINDOW_MINUTES,
+    }, tx);
+    if (quota.overBudget) return null;
+    await tx.otpStore.deleteMany({ where: { target: cleanTarget } });
+    return tx.otpStore.create({ data: { target: cleanTarget, otpHash, attempts: 0, expiresAt } });
   });
-
-  // Never log raw OTP in production or server logs
-  logger.info(`[OTP SERVICE] Generated OTP for target: ${cleanTarget} (Expires in 5m)`);
+  if (!record) return { success: false, message: 'Too many OTP requests. Please try again later.' };
 
   return {
     success: true,
     message: 'Verification code generated.',
     rawOtp: otp, // Internal raw OTP for email dispatch
-    devOtp: isDemoBypassEnabled() ? otp : undefined,
+    recordId: record.id,
   };
 }
 
@@ -100,12 +59,6 @@ export async function generateAndSendOtp(target: string): Promise<{ success: boo
  */
 export async function verifyOtp(target: string, inputOtp: string): Promise<{ success: boolean; message: string }> {
   const cleanTarget = target.trim();
-
-  // Demo bypass strictly restricted to local development when explicit flag is on
-  if (isDemoBypassEnabled() && inputOtp === '123456') {
-    await prisma.otpStore.deleteMany({ where: { target: cleanTarget } });
-    return { success: true, message: 'OTP verified successfully (Dev mode bypass)' };
-  }
 
   const now = new Date();
   const record = await prisma.otpStore.findFirst({
@@ -165,8 +118,6 @@ export async function verifyOtp(target: string, inputOtp: string): Promise<{ suc
   if (consumed.count !== 1) {
     return { success: false, message: 'OTP code has expired or is invalid. Please request a new code.' };
   }
-
-  await prisma.otpStore.deleteMany({ where: { target: cleanTarget } });
 
   return { success: true, message: 'OTP verified successfully' };
 }

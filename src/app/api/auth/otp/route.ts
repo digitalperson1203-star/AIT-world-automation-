@@ -1,3 +1,5 @@
+import { verifyRequestOrigin } from '@/lib/auth-guard';
+import { canDeliver, getEmailConfig } from '@/lib/email-config';
 import { NextResponse } from 'next/server';
 import { sendCustomerOtpEmail } from '@/lib/email-service';
 import { verifyOtp } from '@/lib/otp-service';
@@ -11,7 +13,7 @@ import { logger } from '@/lib/logger';
 import { handleApiError } from '@/lib/api-error';
 
 const GENERIC_OTP_SENT_MESSAGE =
-  'If a matching customer account exists, a verification code has been sent to the registered contact.';
+  'If eligible, check your registered inbox for a verification code.';
 
 async function findCustomerByTarget(cleanTarget: string) {
   const normalizedEmail = cleanTarget.toLowerCase();
@@ -22,7 +24,7 @@ async function findCustomerByTarget(cleanTarget: string) {
       OR: [
         { customerCode: cleanTarget },
         { customerCode: cleanTarget.toUpperCase() },
-        { email: normalizedEmail },
+        { email: { equals: normalizedEmail, mode: 'insensitive' } },
         { mobile: normalizedPhone },
         { mobile: cleanTarget },
       ],
@@ -35,16 +37,21 @@ export async function POST(request: Request) {
   const userAgent = request.headers.get('user-agent') || undefined;
 
   try {
+    verifyRequestOrigin(request);
     const body = await parseJsonWithLimit(request);
     const { action, target, otp } = body;
 
-    if (!target || typeof target !== 'string' || !target.trim()) {
+    if (!target || typeof target !== 'string' || !target.trim() || target.length > 254 || /[\r\n\0]/.test(target)) {
       return NextResponse.json({ success: false, message: 'Customer ID or Email is required.' }, { status: 400 });
     }
 
     const cleanTarget = target.trim();
 
     if (action === 'send') {
+      const config = getEmailConfig();
+      if (!config.apiKey || !config.fromAddress || (config.testOnly && !config.testRecipient)) {
+        return NextResponse.json({ success: false, message: 'Email service unavailable.' }, { status: 503 });
+      }
       const ipKey = `otp-send-ip:${ip}`;
       const ipCheck = await checkRateLimit(ipKey, { maxAttempts: 10, lockoutMinutes: 10 });
       if (!ipCheck.allowed) {
@@ -54,10 +61,14 @@ export async function POST(request: Request) {
         );
       }
 
+      const quota = await recordFailedAttempt(ipKey, { maxAttempts: 10, lockoutMinutes: 10 });
+      if (quota.overBudget) {
+        return NextResponse.json({ success: false, message: 'Too many requests.' }, { status: 429 });
+      }
       const customer = await findCustomerByTarget(cleanTarget);
 
       // Canonicalize OTP key to customerCode when customer exists; never send emails to unknown targets
-      if (!customer) {
+      if (!customer || !canDeliver(config, customer.email)) {
         const unknownKey = `otp-send:${cleanTarget.toLowerCase()}`;
         const unknownCheck = await checkRateLimit(unknownKey, { maxAttempts: 3, lockoutMinutes: 10 });
         if (!unknownCheck.allowed) {
@@ -66,35 +77,32 @@ export async function POST(request: Request) {
             { status: 429 }
           );
         }
-        await Promise.all([
-          recordFailedAttempt(ipKey, { maxAttempts: 10, lockoutMinutes: 10 }),
-          recordFailedAttempt(unknownKey, { maxAttempts: 3, lockoutMinutes: 10 }),
-        ]);
+        await recordFailedAttempt(unknownKey, { maxAttempts: 3, lockoutMinutes: 10 });
 
-        logger.event('otp_requested', { target: cleanTarget, matchedCustomer: false, ip });
+        logger.event('otp_requested', { matchedCustomer: false, reason: customer ? 'recipient_ineligible' : 'unknown_customer', ip });
         await recordSecurityAudit({
           event: 'OTP_REQUESTED',
-          actor: cleanTarget,
+          actor: 'ANONYMOUS',
           role: 'customer',
           ip,
           userAgent,
           resource: '/api/auth/otp',
-          details: 'OTP requested for unregistered target (no email dispatched)',
+          details: 'OTP requested for ineligible target (no email dispatched)',
         });
 
         return NextResponse.json({
           success: true,
+          testOnly: config.testOnly,
           message: GENERIC_OTP_SENT_MESSAGE,
         });
       }
-
-      await recordFailedAttempt(ipKey, { maxAttempts: 10, lockoutMinutes: 10 });
 
       const result = await sendCustomerOtpEmail(customer.customerCode, customer.email);
 
       logger.event('otp_requested', {
         target: customer.customerCode,
         matchedCustomer: true,
+        accepted: result.success,
         ip,
       });
 
@@ -108,28 +116,33 @@ export async function POST(request: Request) {
         details: `OTP requested for ${customer.customerCode}`,
       });
 
-      if (!result.success) {
+      if (result.rateLimited) {
         return NextResponse.json(
           { success: false, message: result.message },
           { status: 429 }
         );
       }
 
+      // A provider failure must not disclose whether an account exists.
+      if (!result.success) logger.warn('OTP dispatch unavailable');
       return NextResponse.json({
         success: true,
+        testOnly: config.testOnly,
         message: GENERIC_OTP_SENT_MESSAGE,
-        ...(result.devOtp ? { devOtp: result.devOtp } : {}),
       });
     }
 
     if (action === 'verify') {
-      if (!otp || typeof otp !== 'string') {
+      if (typeof otp !== 'string' || !/^\d{6}$/.test(otp)) {
         return NextResponse.json({ success: false, message: 'OTP code is required.' }, { status: 400 });
       }
 
       // Resolve customer first so any alias (email/phone/code) maps to canonical customerCode OTP key
       const customer = await findCustomerByTarget(cleanTarget);
-      const otpTargetKey = customer ? customer.customerCode : cleanTarget;
+      if (!customer) {
+        return NextResponse.json({ success: false, message: 'Incorrect or expired verification code.' }, { status: 401 });
+      }
+      const otpTargetKey = customer.customerCode;
 
       const result = await verifyOtp(otpTargetKey, otp);
       if (!result.success) {
@@ -149,18 +162,18 @@ export async function POST(request: Request) {
           details: `Failed OTP verification: ${result.message}`,
         });
 
-        return NextResponse.json(result, { status: 401 });
+        return NextResponse.json({ success: false, message: 'Incorrect or expired verification code.' }, { status: 401 });
       }
 
       logger.event('otp_verified', {
         target: otpTargetKey,
-        customerCode: customer?.customerCode,
+        customerCode: customer.customerCode,
         ip,
       });
 
       await recordSecurityAudit({
         event: 'OTP_SUCCESS',
-        actor: customer ? customer.customerCode : otpTargetKey,
+        actor: customer.customerCode,
         role: 'customer',
         ip,
         userAgent,
@@ -171,29 +184,22 @@ export async function POST(request: Request) {
       const response = NextResponse.json({
         success: true,
         message: 'OTP verified successfully.',
-        customer: customer
-          ? {
-              id: customer.id,
-              customerCode: customer.customerCode,
-              name: customer.name,
-              companyName: customer.companyName,
-            }
-          : null,
+        customer: {
+          id: customer.id,
+          customerCode: customer.customerCode,
+          name: customer.name,
+          companyName: customer.companyName,
+        },
       });
 
-      // Issue signed HTTP-only cookie for customer session
-      if (customer) {
-        const token = await signSession({
-          role: 'customer',
-          id: customer.id,
-          code: customer.customerCode,
-          name: customer.name,
-          email: customer.email,
-        });
-
-        response.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions());
-      }
-
+      const token = await signSession({
+        role: 'customer',
+        id: customer.id,
+        code: customer.customerCode,
+        name: customer.name,
+        email: customer.email,
+      });
+      response.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions());
       return response;
     }
 
