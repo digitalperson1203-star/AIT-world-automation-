@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { POST as createFranchisee } from '../src/app/api/franchisees/route';
 import { POST } from '../src/app/api/engineers/route';
 import { prisma } from '../src/lib/prisma';
 import { SESSION_COOKIE_NAME, signSession } from '../src/lib/auth-session';
@@ -14,11 +15,17 @@ test('only admins can register a unique engineer with a hashed access key', asyn
   Object.assign(prisma.sessionRecord, { create: async () => ({}), findUnique: async () => ({
     revokedAt: null, expiresAt: new Date(Date.now() + 60000),
   }) });
-  const profile = { name: 'Demo Engineer', specialization: 'Automation',
+  const profile = { name: 'Demo Engineer', specialization: 'Automation', franchiseeCode: 'PUN01',
     mobile: '90000 12345', email: 'Demo@example.org', password: String(randomUUID()) };
-  let stored: { mobile: string; email: string; pinHash: string } | undefined;
+  let stored: { franchiseeCode: string; mobile: string; email: string; pinHash: string } | undefined;
   Object.assign(prisma, { $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({
     $executeRaw: async () => 0,
+    franchisee: {
+      create: async ({ data }: { data: { code: string } }) => {
+        if (data.code === 'TAKEN') throw { code: 'P2002' };
+        return data;
+      },
+    },
     engineer: {
       findMany: async () => stored ? [stored] : [],
       create: async ({ data }: { data: typeof stored }) => {
@@ -43,12 +50,27 @@ test('only admins can register a unique engineer with a hashed access key', asyn
   assert.equal((await submit('company', profile, 'https://example.org')).status, 403);
   assert.equal(stored, undefined);
   assert.equal((await submit('company', { ...profile, password: '' })).status, 400);
+  assert.equal((await submit('company', { ...profile, franchiseeCode: '' })).status, 400);
+  async function register(code: string, id = 'admin') {
+    const token = await signSession({ role: 'company', id, name: 'Test', email: 'test@example.org' });
+    return createFranchisee(new Request('http://localhost/api/franchisees', {
+      method: 'POST', headers: { origin: 'http://localhost', 'Content-Type': 'application/json',
+        cookie: SESSION_COOKIE_NAME + '=' + token }, body: JSON.stringify({ city: ' Pune ', code }),
+    }));
+  }
+  assert.equal((await register('pun01', 'other')).status, 403);
+  assert.equal((await register(' ')).status, 400);
+  assert.equal((await register('taken')).status, 409);
+  const franchise = await register(' pun01 ');
+  assert.equal(franchise.status, 201);
+  assert.deepEqual((await franchise.json()).franchisee, { city: 'Pune', code: 'PUN01' });
   const created = await submit('company');
   assert.equal(created.status, 201);
   assert.deepEqual(Object.keys((await created.json()).engineer).sort(), ['id', 'name', 'specialization']);
   const saved = () => stored;
   stored = saved();
   assert.ok(stored && verifyPassword(profile.password, stored.pinHash));
+  assert.equal(stored.franchiseeCode, profile.franchiseeCode);
   assert.equal(stored.email, 'demo@example.org');
   assert.equal(stored.mobile, '+919000012345');
   assert.equal((await submit('company', { ...profile, email: 'another@example.org', mobile: stored.mobile })).status, 409);

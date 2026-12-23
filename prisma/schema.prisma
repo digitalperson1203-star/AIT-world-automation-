@@ -25,7 +25,15 @@ model Customer {
   @@index([createdAt])
 }
 
+model Franchisee {
+  code      String @id
+  city      String
+  engineers Engineer[]
+}
+
 model Engineer {
+  franchiseeCode String?
+  franchisee     Franchisee? @relation(fields: [franchiseeCode], references: [code], onDelete: Restrict)
   id             String   @id @default(cuid())
   name           String
   email          String   @unique

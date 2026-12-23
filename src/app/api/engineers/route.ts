@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 
 const engineerInput = z.object({
   name: z.string().trim().min(2).max(100),
+  franchiseeCode: z.string().trim().min(1).max(40),
   specialization: z.string().trim().min(2).max(120),
   email: emailSchema,
   mobile: mobileSchema,
@@ -52,6 +53,9 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ success: true, engineer }, { status: 201 });
   } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2003') {
+      return handleApiError(new HttpError(400, 'Select an existing franchisee.'), 'Engineers POST');
+    }
     return handleApiError(error instanceof HttpError ? error : new HttpError(500, 'Unable to register engineer.'), 'Engineers POST');
   }
 }

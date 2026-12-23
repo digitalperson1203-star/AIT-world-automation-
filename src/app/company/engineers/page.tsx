@@ -11,6 +11,7 @@ type EngineerCard = {
   email: string;
   mobile: string;
   specialization: string;
+  franchisee: string | null;
   activeCount: number;
   tickets: { id: string; ticketNumber: string; status: string; companyName: string }[];
 };
@@ -20,9 +21,11 @@ export default async function EngineersPage() {
   // Count the entire workload, but join customers only for the three visible rows.
   const engineers = await prisma.$queryRaw<EngineerCard[]>`
     SELECT e.id, e.name, e.email, e.mobile, e.specialization,
+      f.city || ' (' || f.code || ')' AS franchisee,
       COALESCE(cards.active, 0) AS "activeCount",
       COALESCE(cards.tickets, '[]'::jsonb) AS tickets
     FROM "Engineer" e
+    LEFT JOIN "Franchisee" f ON f.code = e."franchiseeCode"
     LEFT JOIN LATERAL (
       SELECT max(t.active)::int AS active,
         jsonb_agg(jsonb_build_object(
@@ -69,6 +72,7 @@ export default async function EngineersPage() {
 
               <div className="border-t border-b border-border-subtle py-3 text-xs space-y-1">
                 <div>Email: <strong className="text-text-primary">{eng.email}</strong></div>
+                <div className="break-words">Franchisee: <strong>{eng.franchisee ?? 'Unassigned'}</strong></div>
                 <div>Mobile: <strong className="text-text-primary">{eng.mobile}</strong></div>
                 <div>Active Tickets: <strong className="text-primary-container font-bold">{eng.activeCount}</strong></div>
               </div>
