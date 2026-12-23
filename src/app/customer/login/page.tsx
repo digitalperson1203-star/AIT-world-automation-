@@ -1,5 +1,7 @@
 'use client';
 
+import { loginDestination } from '@/lib/login-destination';
+
 import Image from 'next/image';
 import React, { useState } from 'react';
 
@@ -50,7 +52,7 @@ export default function CustomerLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        window.location.replace('/customer');
+        window.location.replace(loginDestination('customer', window.location.search));
       } else {
         alert(data.message || 'Invalid OTP code');
       }
@@ -81,10 +83,10 @@ export default function CustomerLoginPage() {
         {step === 'input' ? (
           <form onSubmit={handleSendOtp} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
+              <label htmlFor="field-1" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
                 Permanent Customer ID or Registered Email
               </label>
-              <input
+              <input id="field-1"
                 type="text"
                 required
                 value={target}
@@ -116,10 +118,10 @@ export default function CustomerLoginPage() {
 
 
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
+              <label htmlFor="field-2" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
                 Enter 6-Digit OTP Code
               </label>
-              <input
+              <input id="field-2"
                 type="text"
                 required
                 maxLength={6}

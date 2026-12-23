@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { ticketSearch } from '@/lib/ticket-search';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
 import { ticketStatusSchema } from '@/lib/validations';
@@ -27,14 +28,7 @@ export default async function CompanyTicketsPage({ searchParams: pendingParams }
   const where: any = {};
   if (statusFilter) where.status = statusFilter;
   if (query) {
-    where.OR = [
-      { ticketNumber: { contains: query } },
-      { productName: { contains: query } },
-      { serialNumber: { contains: query } },
-      { problemDescription: { contains: query } },
-      { customer: { companyName: { contains: query } } },
-      { customer: { customerCode: { contains: query } } },
-    ];
+    where.OR = ticketSearch(query);
   }
 
   const rows = await prisma.ticket.findMany({

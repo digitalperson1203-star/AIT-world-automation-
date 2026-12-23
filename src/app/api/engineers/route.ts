@@ -1,9 +1,11 @@
+import { pageNumber, pageSize } from '@/lib/paging';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, requireRole, verifyRequestOrigin } from '@/lib/auth-guard';
 import { handleApiError, HttpError } from '@/lib/api-error';
 import { parseJsonWithLimit } from '@/lib/payload-guard';
-import { emailSchema, mobileSchema, normalizePhoneNumber } from '@/lib/validations';
+import { engineerContactExists } from '@/lib/customer-mobile';
+import { emailSchema, mobileSchema } from '@/lib/validations';
 import { hashPassword } from '@/lib/password-utils';
 import { recordAuditLog } from '@/lib/audit-service';
 import { getClientIp } from '@/lib/security-audit';
@@ -33,12 +35,10 @@ export async function POST(request: Request) {
     const { password, ...profile } = result.data;
     const pinHash = hashPassword(password);
     const engineer = await prisma.$transaction(async tx => {
-      // Legacy phone numbers include spaces and country prefixes. Serialize
+      // Legacy phone numbers can include spaces and country prefixes. Serialize
       // registrations so two simultaneous requests cannot share a login.
       await tx.$executeRaw`LOCK TABLE "Engineer" IN SHARE ROW EXCLUSIVE MODE`;
-      const contacts = await tx.engineer.findMany({ select: { email: true, mobile: true } });
-      if (contacts.some(c => c.email.trim().toLowerCase() === profile.email ||
-          normalizePhoneNumber(c.mobile) === profile.mobile)) {
+      if (await engineerContactExists(tx, profile.email, profile.mobile)) {
         throw new HttpError(409, 'An engineer already uses this email or mobile number.');
       }
       const created = await tx.engineer.create({
@@ -67,6 +67,9 @@ export async function GET(request: Request) {
     // 1. Customer: Strictly forbidden from accessing engineer directory
     requireRole(['engineer', 'company'], session);
 
+    const ticketPage = pageNumber(new URL(request.url).searchParams.get('ticketPage'));
+    const ticketSkip = (ticketPage - 1) * pageSize;
+
     // 2. Engineer: Least privilege - access ONLY self profile and self assigned workload
     if (session.role === 'engineer') {
       const self = await prisma.engineer.findUnique({
@@ -78,6 +81,7 @@ export async function GET(request: Request) {
           mobile: true,
           specialization: true,
           tickets: {
+            skip: ticketSkip, take: pageSize, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             select: {
               id: true,
               ticketNumber: true,
@@ -94,7 +98,9 @@ export async function GET(request: Request) {
     }
 
     // 3. Company Administrator: Full access to all engineers + workload
+    const page = pageNumber(new URL(request.url).searchParams.get('page'));
     const engineers = await prisma.engineer.findMany({
+      skip: (page - 1) * pageSize, take: pageSize,
       select: {
         id: true,
         name: true,
@@ -102,6 +108,7 @@ export async function GET(request: Request) {
         mobile: true,
         specialization: true,
         tickets: {
+          skip: ticketSkip, take: pageSize, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
             id: true,
             ticketNumber: true,
@@ -109,10 +116,10 @@ export async function GET(request: Request) {
           },
         },
       },
-      orderBy: { name: 'asc' },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
 
-    return NextResponse.json({ success: true, engineers });
+    return NextResponse.json({ success: true, engineers, page, pageSize });
   } catch (error: any) {
     return handleApiError(error, 'Engineers GET');
   }

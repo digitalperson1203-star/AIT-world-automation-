@@ -4,7 +4,7 @@ import { verifyRequestOrigin } from '@/lib/auth-guard';
 import { ticketIdentifierSchema } from '@/lib/validations';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
-import { handleApiError } from '@/lib/api-error';
+import { handleApiError, HttpError } from '@/lib/api-error';
 
 // Max file size: 5MB (plus 64KB allowance for multipart/form-data boundaries)
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -62,11 +62,34 @@ export async function POST(request: Request) {
       }
     }
 
-    const formData = await request.formData();
-    const file = formData.get('file') as File | null;
-    const rawTicketId = (formData.get('ticketId') as string | null)?.trim() || null;
+    if (!request.body) throw new HttpError(400, 'Missing upload.');
+    const reader = request.body.getReader();
+    let size = 0;
+    const chunks: Uint8Array[] = [];
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_MULTIPART_CONTENT_LENGTH) {
+        await reader.cancel().catch(() => {});
+        throw new HttpError(413, 'Upload exceeds the size limit.');
+      }
+      chunks.push(value);
+    }
+    let formData: FormData;
+    try {
+      formData = await new Response(Buffer.concat(chunks), {
+        headers: { 'content-type': request.headers.get('content-type') || '' },
+      }).formData();
+    } catch {
+      throw new HttpError(400, 'Invalid multipart upload.');
+    }
+    const file = formData.get('file');
+    const ticketField = formData.get('ticketId');
+    if (ticketField !== null && typeof ticketField !== 'string') throw new HttpError(400, 'Invalid ticket ID.');
+    const rawTicketId = ticketField?.trim() || null;
 
-    if (!file) {
+    if (!file || typeof file === 'string') {
       return NextResponse.json(
         { success: false, error: 'No file provided', message: 'No file provided' },
         { status: 400 }
@@ -113,7 +136,8 @@ export async function POST(request: Request) {
     }
 
     // 4. MIME allowlist check
-    const mimeConfig = ALLOWED_MIMES[file.type.toLowerCase()];
+    const mimeConfig = Object.hasOwn(ALLOWED_MIMES, file.type.toLowerCase())
+      ? ALLOWED_MIMES[file.type.toLowerCase()] : undefined;
     if (!mimeConfig) {
       return NextResponse.json(
         {
@@ -156,17 +180,28 @@ export async function POST(request: Request) {
     const safeFilename = `${randomHex}.${mimeConfig.ext}`;
 
     // Persist the file and its ownership together on ephemeral hosts.
-    await prisma.attachment.create({
-      data: {
-        filename: safeFilename,
-        content: buffer,
-        originalName: file.name || safeFilename,
-        mimeType: file.type,
-        size: buffer.byteLength,
-        ticketId: resolvedTicketId,
-        uploadedById: session.id,
-        uploadedByRole: session.role,
-      },
+    await prisma.$transaction(async tx => {
+      const owner = { uploadedById: session.id, uploadedByRole: session.role };
+      const bucket = 'uploads:' + session.role + ':' + session.id;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${bucket}))`;
+      const usage = await tx.attachment.aggregate({ where: owner, _sum: { size: true }, _count: true });
+      const limit = Number(process.env.UPLOAD_QUOTA_MB || 500);
+      if (!Number.isSafeInteger(limit) || limit <= 0) throw new HttpError(503, 'Upload quota configuration invalid.');
+      if ((usage._sum.size ?? 0) + buffer.byteLength > limit * 1024 * 1024 || usage._count >= 5000) {
+        throw new HttpError(413, 'Account storage quota reached. Contact the administrator.');
+      }
+      await tx.attachment.create({
+        data: {
+          filename: safeFilename,
+          content: buffer,
+          originalName: file.name || safeFilename,
+          mimeType: file.type,
+          size: buffer.byteLength,
+          ticketId: resolvedTicketId,
+          uploadedById: session.id,
+          uploadedByRole: session.role,
+        },
+      });
     });
 
     const downloadUrl = `/api/uploads/${safeFilename}`;

@@ -1,4 +1,4 @@
-import { getSession, getSessionFromRequest, SessionData } from './auth-session';
+import { getSession, SessionData } from './auth-session';
 import { HttpError } from './api-error';
 import { canTransitionTicketStatus, TicketStatus, UserRoleType } from './ticket-state-machine';
 
@@ -9,10 +9,7 @@ export type AllowedRole = 'company' | 'engineer' | 'customer';
  * Throws HttpError(401) if no session or token is invalid.
  */
 export async function requireSession(request?: Request): Promise<SessionData> {
-  const session =
-    (request ? await getSession(request) : null) ||
-    (request ? await getSessionFromRequest(request) : null) ||
-    (await getSession());
+  const session = await getSession(request);
 
   if (!session) {
     throw new HttpError(401, 'Authentication required.');
@@ -141,13 +138,15 @@ export async function requirePageSession(
 export async function transitionTicketStatusCas(
   tx: {
     ticket: {
-      updateMany: (args: { where: { id: string; status: string }; data: { status: string } }) => Promise<{ count: number }>;
+      updateMany: (args: { where: { id: string; status: string; updatedAt?: Date; engineerId?: string | null }; data: { status: string } }) => Promise<{ count: number }>;
       findUnique: (args: any) => Promise<any>;
     };
   },
   params: {
     ticketId: string;
     expectedStatus: string;
+    expectedUpdatedAt?: Date;
+    expectedEngineerId?: string | null;
     targetStatus: string;
     role: string;
     include?: Record<string, any>;
@@ -159,6 +158,8 @@ export async function transitionTicketStatusCas(
     where: {
       id: params.ticketId,
       status: params.expectedStatus,
+      engineerId: params.expectedEngineerId,
+      updatedAt: params.expectedUpdatedAt,
     },
     data: {
       status: params.targetStatus,

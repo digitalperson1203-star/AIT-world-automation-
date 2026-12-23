@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSheetsSyncStatus, syncTicketToGoogleSheets } from '@/lib/sheets-service';
+import { getSheetsSyncStatus } from '@/lib/sheets-service';
 import { requireSession, requireRole, verifyRequestOrigin } from '@/lib/auth-guard';
 import { parseJsonWithLimit } from '@/lib/payload-guard';
 import { ticketIdentifierSchema } from '@/lib/validations';
@@ -45,13 +45,7 @@ export async function POST(request: Request) {
       throw new HttpError(404, 'Ticket not found.');
     }
 
-    await syncTicketToGoogleSheets(ticket.id);
-
-    return NextResponse.json({
-      success: true,
-      message: 'Ticket synchronization to Google Sheets queued asynchronously.',
-      ticketId: ticket.id,
-    });
+    throw new HttpError(501, 'Google Sheets synchronization is unavailable.');
   } catch (error: any) {
     return handleApiError(error, 'Sheets Sync POST');
   }

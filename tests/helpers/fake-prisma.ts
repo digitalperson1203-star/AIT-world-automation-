@@ -359,9 +359,13 @@ export const fakePrisma: any = {
   securityAuditLog: makeModel('securityAuditLog', ['id']),
   sequenceCounter: makeModel('sequenceCounter', ['name']),
 
+  async $executeRaw() { return 1; },
   async $queryRaw(strings: TemplateStringsArray, ...values: any[]) {
     await yieldTick();
     const sql = strings.join('?');
+    if (sql.includes('WHERE canonical =')) {
+      return fakeDbState.customer.filter(c => c.mobile === values.at(-1)).slice(0, 2);
+    }
     if (sql.includes('SequenceCounter')) {
       const counterName = String(values[0] || 'ticket-2026');
       let counter = fakeDbState.sequenceCounter.find((c) => c.name === counterName);

@@ -51,17 +51,20 @@ export async function recordAuditLog(
   params: AuditLogEntryParams,
   txClient?: any
 ): Promise<any> {
-  const client = txClient || defaultPrisma;
+  if (!txClient) return defaultPrisma.$transaction(tx => recordAuditLog(params, tx));
+  const client = txClient;
+  const chain = 'audit:' + (params.ticketId ?? 'global');
+  await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chain}))`;
 
   // Retrieve the latest audit log entry to establish the cryptographic chain
   const latestEntry = await client.auditLog.findFirst({
-    where: params.ticketId ? { ticketId: params.ticketId } : {},
+    where: { ticketId: params.ticketId ?? null },
     orderBy: [{ timestamp: 'desc' }, { id: 'desc' }],
-    select: { hash: true },
+    select: { hash: true, timestamp: true },
   });
 
   const prevHash = latestEntry?.hash || 'GENESIS';
-  const now = new Date();
+  const now = new Date(Math.max(Date.now(), (latestEntry?.timestamp?.getTime() ?? 0) + 1));
 
   const hash = computeAuditHash({
     prevHash,
@@ -103,7 +106,7 @@ export async function verifyAuditLogChain(ticketId?: string): Promise<{
   violatedRecordId?: string;
   reason?: string;
 }> {
-  const where = ticketId ? { ticketId } : {};
+  const where = { ticketId: ticketId ?? null };
   const logs = await defaultPrisma.auditLog.findMany({
     where,
     orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],

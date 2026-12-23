@@ -31,6 +31,22 @@ function isOriginAllowed(origin: string | null, host: string | null): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  if (process.env.NODE_ENV !== 'production' || request.nextUrl.pathname.startsWith('/api/')) {
+    return route(request);
+  }
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const policy = "default-src 'self'; script-src 'self' 'nonce-" + nonce +
+    "' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+    "font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
+  const headers = new Headers(request.headers);
+  headers.set('Content-Security-Policy', policy);
+  headers.set('x-nonce', nonce);
+  const response = await route(request, headers);
+  response.headers.set('Content-Security-Policy', policy);
+  return response;
+}
+
+async function route(request: NextRequest, headers?: Headers) {
   const { pathname } = request.nextUrl;
   const origin = request.headers.get('origin');
   const host = request.headers.get('host');
@@ -93,7 +109,7 @@ export async function proxy(request: NextRequest) {
     pathname === '/login' ||
     pathname === '/customer/login'
   ) {
-    return NextResponse.next();
+    return NextResponse.next(headers ? { request: { headers } } : undefined);
   }
 
   // --------------------------------------------------------------------------
@@ -114,49 +130,49 @@ export async function proxy(request: NextRequest) {
   }
 
   // Protect Customer Portal Routes
-  if (pathname === '/customer/login') return NextResponse.next();
+  if (pathname === '/customer/login') return NextResponse.next(headers ? { request: { headers } } : undefined);
   if (pathname.startsWith('/customer')) {
     if (!session) {
       const loginUrl = new URL('/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
+      loginUrl.searchParams.set('redirect', pathname + request.nextUrl.search);
       return NextResponse.redirect(loginUrl);
     }
     if (session.role !== 'customer' && session.role !== 'company') {
       return NextResponse.redirect(new URL('/login', request.url));
     }
-    return NextResponse.next();
+    return NextResponse.next(headers ? { request: { headers } } : undefined);
   }
 
   // Protect Engineer Portal Routes
   if (pathname.startsWith('/engineer')) {
     if (!session) {
       const loginUrl = new URL('/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
+      loginUrl.searchParams.set('redirect', pathname + request.nextUrl.search);
       return NextResponse.redirect(loginUrl);
     }
     if (session.role !== 'engineer' && session.role !== 'company') {
       return NextResponse.redirect(new URL('/login', request.url));
     }
-    return NextResponse.next();
+    return NextResponse.next(headers ? { request: { headers } } : undefined);
   }
 
   // Protect Company / Admin Portal Routes
   if (pathname.startsWith('/company')) {
     if (!session) {
       const loginUrl = new URL('/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
+      loginUrl.searchParams.set('redirect', pathname + request.nextUrl.search);
       return NextResponse.redirect(loginUrl);
     }
     if (session.role !== 'company') {
       return NextResponse.redirect(new URL('/login', request.url));
     }
-    return NextResponse.next();
+    return NextResponse.next(headers ? { request: { headers } } : undefined);
   }
 
-  return NextResponse.next();
+  return NextResponse.next(headers ? { request: { headers } } : undefined);
 }
 
 export const config = {
-  matcher: ['/', '/company/:path*', '/engineer/:path*', '/customer/:path*', '/api/:path*'],
+  matcher: ['/login', '/verify/:path*', '/service-closure-report/:path*', '/', '/company/:path*', '/engineer/:path*', '/customer/:path*', '/api/:path*'],
 };
 

@@ -1,7 +1,7 @@
 'use client';
 
-import AppIcon from '@/components/AppIcon';
 import React from 'react';
+import AppIcon from '@/components/AppIcon';
 
 export default function PrintButton() {
   return (

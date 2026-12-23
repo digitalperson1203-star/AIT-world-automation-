@@ -1,9 +1,9 @@
 'use client';
 
-import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import AppIcon from '@/components/AppIcon';
 
 export default function EngineerServiceResolutionPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
   const params = React.use(pendingParams);
@@ -229,7 +229,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
             </Link>
           </div>
         </div>
-      ) : (
+      ) : ticket.status === 'IN_PROGRESS' ? (
         <form onSubmit={handleSubmitResolution} className="card-container bg-white p-6 space-y-5">
           <div className="border-b border-border-subtle pb-3">
             <h2 className="text-base font-bold text-text-primary uppercase tracking-wide flex items-center gap-2">
@@ -242,10 +242,10 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label htmlFor="field-1" className="block text-xs font-semibold text-text-secondary mb-1">
               Diagnosis *
             </label>
-            <textarea
+            <textarea id="field-1"
               required
               rows={2}
               value={diagnosis}
@@ -256,10 +256,10 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label htmlFor="field-2" className="block text-xs font-semibold text-text-secondary mb-1">
               Work Performed *
             </label>
-            <textarea
+            <textarea id="field-2"
               required
               rows={4}
               value={workPerformed}
@@ -270,10 +270,10 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label htmlFor="field-3" className="block text-xs font-semibold text-text-secondary mb-1">
               Parts / Components Used (Optional)
             </label>
-            <input
+            <input id="field-3"
               type="text"
               value={partsUsed}
               onChange={(e) => setPartsUsed(e.target.value)}
@@ -283,10 +283,10 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">
+            <label htmlFor="field-4" className="block text-xs font-semibold text-text-secondary mb-1">
               Engineer Recommendations &amp; Notes (Optional)
             </label>
-            <textarea
+            <textarea id="field-4"
               rows={2}
               value={engineerNotes}
               onChange={(e) => setEngineerNotes(e.target.value)}
@@ -316,7 +316,14 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
             </button>
           </div>
         </form>
-      )}
+      ) : ticket.status === 'CLOSED' ? (
+        <section className="card-container space-y-2 p-5">
+          <h2 className="font-semibold">Completed service</h2>
+          <p>{diagnosis}</p>
+          <p>{workPerformed || 'No resolution recorded.'}</p>
+          <Link className="btn-secondary" href={'/service-closure-report/' + ticket.id}>View closure report</Link>
+        </section>
+      ) : null}
     </div>
   );
 }

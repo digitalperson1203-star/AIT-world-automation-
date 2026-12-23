@@ -1,4 +1,5 @@
-import AppIcon from '@/components/AppIcon';
+import { reportResolution } from '@/lib/report-resolution';
+import Image from 'next/image';
 import React from 'react';
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
@@ -7,6 +8,7 @@ import PrintButton from './PrintButton';
 import { cookies } from 'next/headers';
 import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
 import { logger } from '@/lib/logger';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
@@ -46,9 +48,9 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
     },
     include: {
       customer: true,
-      engineer: true,
-      resolutions: { orderBy: { submittedAt: 'desc' } },
-      confirmations: { orderBy: { confirmedAt: 'desc' } },
+      engineer: { select: { name: true } },
+      resolutions: reportResolution(session.role),
+      confirmations: { take: 1, orderBy: { confirmedAt: 'desc' } },
     },
   });
 
@@ -189,7 +191,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
           <div className="p-8 border-b-2 border-primary-container bg-slate-50 flex justify-between items-start">
             <div>
               <div className="flex items-center gap-3">
-                <img
+                <Image unoptimized width={537} height={465}
                   src="/logo.png"
                   alt="AIT WORLD AUTOMATION"
                   className="h-10 w-auto object-contain"
@@ -210,7 +212,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
             <div className="text-right flex flex-col items-end">
               {qrCodeDataUrl ? (
                 <>
-                  <img src={qrCodeDataUrl} alt="QR Verification Code" className="w-24 h-24 border border-slate-200 p-1 bg-white" />
+                  <Image unoptimized width={96} height={96} src={qrCodeDataUrl} alt="QR Verification Code" className="w-24 h-24 border border-slate-200 p-1 bg-white" />
                   <span className="text-[10px] font-mono text-slate-500 mt-1">Scan to Verify Record</span>
                 </>
               ) : (
@@ -295,7 +297,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
                     <p className="text-slate-800 font-mono text-xs">{latestRes.partsUsed}</p>
                   </div>
                 )}
-                {latestRes?.engineerNotes && (
+                {session.role !== 'customer' && latestRes?.engineerNotes && (
                   <div className="pt-3 border-t border-slate-200">
                     <span className="text-xs font-semibold text-slate-500 uppercase block mb-1">Engineer Notes:</span>
                     <p className="text-slate-700 italic">&ldquo;{latestRes.engineerNotes}&rdquo;</p>

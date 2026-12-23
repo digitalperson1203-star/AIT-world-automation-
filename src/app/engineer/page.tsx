@@ -1,14 +1,18 @@
-import AppIcon from '@/components/AppIcon';
+import Pager from '@/components/Pager';
+import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
-export default async function EngineerDashboardPage() {
+export default async function EngineerDashboardPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const currentPage = pageNumber((await searchParams).page);
+  const offset = (currentPage - 1) * pageSize;
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const session = sessionCookie ? await verifySession(sessionCookie) : null;
@@ -23,13 +27,14 @@ export default async function EngineerDashboardPage() {
     where: { id: engineerId },
   });
 
+  const total = await prisma.ticket.count({ where: { engineerId } });
   const assignedTickets = await prisma.ticket.findMany({
-    where: { engineerId },
+    where: { engineerId }, skip: offset, take: pageSize,
     include: {
       customer: true,
-      resolutions: { orderBy: { submittedAt: 'desc' } },
+      resolutions: { take: 1, select: { workPerformed: true }, orderBy: { submittedAt: 'desc' } },
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
 
   return (
@@ -130,6 +135,7 @@ export default async function EngineerDashboardPage() {
           })
         )}
       </div>
+      <Pager page={currentPage} total={total} />
     </div>
   );
 }

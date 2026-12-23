@@ -1,3 +1,6 @@
+import ResetAccess from './ResetAccess';
+import Pager from '@/components/Pager';
+import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
 import AddEngineer from '@/components/AddEngineer';
 import { prisma } from '@/lib/prisma';
@@ -16,9 +19,12 @@ type EngineerCard = {
   tickets: { id: string; ticketNumber: string; status: string; companyName: string }[];
 };
 
-export default async function EngineersPage() {
-  await requirePageSession('company');
+export default async function EngineersPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const currentPage = pageNumber((await searchParams).page);
+  const offset = (currentPage - 1) * pageSize;
+  const session = await requirePageSession('company');
   // Count the entire workload, but join customers only for the three visible rows.
+  const total = await prisma.engineer.count();
   const engineers = await prisma.$queryRaw<EngineerCard[]>`
     SELECT e.id, e.name, e.email, e.mobile, e.specialization,
       f.city || ' (' || f.code || ')' AS franchisee,
@@ -42,7 +48,7 @@ export default async function EngineersPage() {
       ) t
       JOIN "Customer" c ON c.id = t."customerId"
     ) cards ON true
-    ORDER BY e.name, e.id
+    ORDER BY e.name, e.id LIMIT ${pageSize} OFFSET ${offset}
   `;
 
   return (
@@ -56,10 +62,10 @@ export default async function EngineersPage() {
         <AddEngineer />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {engineers.map((eng) => {
           return (
-            <div key={eng.id} className="card-container bg-white space-y-4">
+            <div key={eng.id} className="card-container min-w-0 break-words bg-white space-y-4 max-sm:p-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-slate-100 text-slate-700 rounded-full flex items-center justify-center font-bold">
                   {eng.name.split(' ').map((n) => n[0]).join('')}
@@ -84,7 +90,7 @@ export default async function EngineersPage() {
                 ) : (
                   <div className="space-y-2">
                     {eng.tickets.map((t) => (
-                      <div key={t.id} className="text-xs bg-slate-50 p-2 rounded border border-border-subtle flex justify-between items-center">
+                      <div key={t.id} className="text-xs bg-slate-50 p-2 rounded border border-border-subtle flex flex-wrap gap-1 justify-between items-center">
                         <span className="font-mono font-bold text-primary-container">{t.ticketNumber}</span>
                         <span className="text-slate-600 truncate max-w-[120px]">{t.companyName}</span>
                         <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-200">{t.status}</span>
@@ -93,10 +99,12 @@ export default async function EngineersPage() {
                   </div>
                 )}
               </div>
+              {session.id === 'admin' && <ResetAccess id={eng.id} name={eng.name} />}
             </div>
           );
         })}
       </div>
+      <Pager page={currentPage} total={total} />
     </div>
   );
 }

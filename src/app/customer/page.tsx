@@ -1,14 +1,18 @@
-import AppIcon from '@/components/AppIcon';
+import Pager from '@/components/Pager';
+import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { verifySession, SESSION_COOKIE_NAME } from '@/lib/auth-session';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
-export default async function CustomerDashboardPage() {
+export default async function CustomerDashboardPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const currentPage = pageNumber((await searchParams).page);
+  const offset = (currentPage - 1) * pageSize;
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const session = sessionCookie ? await verifySession(sessionCookie) : null;
@@ -22,12 +26,14 @@ export default async function CustomerDashboardPage() {
   const customer = await prisma.customer.findUnique({
     where: { id: customerId },
     include: {
+      _count: { select: { tickets: true } },
       tickets: {
+        skip: offset, take: pageSize,
         include: {
-          engineer: true,
-          resolutions: { orderBy: { submittedAt: 'desc' } },
+          engineer: { select: { name: true } },
+          resolutions: { take: 1, select: { workPerformed: true }, orderBy: { submittedAt: 'desc' } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       },
     },
   });
@@ -65,7 +71,7 @@ export default async function CustomerDashboardPage() {
         <div className="flex justify-between items-center border-b border-border-subtle pb-2">
           <h2 className="text-lg font-bold text-text-primary uppercase tracking-tight flex items-center gap-2">
             <AppIcon name="confirmation_number" className="text-primary-container" />
-            My Service Tickets ({customer.tickets.length})
+            My Service Tickets ({customer._count.tickets})
           </h2>
           <span className="text-xs text-text-secondary">Showing all service requests</span>
         </div>
@@ -130,6 +136,7 @@ export default async function CustomerDashboardPage() {
           })
         )}
       </div>
+      <Pager page={currentPage} total={customer._count.tickets} />
     </div>
   );
 }

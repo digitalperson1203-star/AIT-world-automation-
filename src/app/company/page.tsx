@@ -35,7 +35,7 @@ export default async function CompanyDashboardPage() {
           <h1 className="text-2xl font-bold text-text-primary tracking-tight">Company Dashboard</h1>
           <p className="text-sm text-text-secondary">AIT WORLD AUTOMATION customer service portal operational overview and ticket dispatch</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Link href="/company/customers" className="btn-secondary">
             <AppIcon name="people" className="text-base" />
             Manage Customers
@@ -100,7 +100,7 @@ export default async function CompanyDashboardPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-text-primary">
+          <table className="w-full min-w-[54rem] text-left text-sm text-text-primary">
             <thead className="bg-slate-100 text-xs font-bold uppercase text-text-secondary border-b border-border-subtle">
               <tr>
                 <th className="py-3 px-4">Ticket ID</th>

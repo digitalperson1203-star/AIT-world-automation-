@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { syncTicketToGoogleSheets } from '@/lib/sheets-service';
 import {
   requireSession,
   requireRole,
@@ -69,9 +68,28 @@ export async function POST(request: Request, { params: pendingParams }: { params
       const updatedTicket = await transitionTicketStatusCas(tx, {
         ticketId: ticket.id,
         expectedStatus: ticket.status,
+        expectedEngineerId: ticket.engineerId,
+        include: { customer: { select: {
+          customerCode: true, companyName: true, name: true, mobile: true, address: true,
+        } } },
         targetStatus: 'AWAITING_CUSTOMER',
         role: session.role,
       });
+
+      if (attachments?.length) {
+        const filenames = [...new Set(attachments.map(file => file.split('/').pop()!))];
+        const linked = await tx.attachment.updateMany({
+          where: {
+            filename: { in: filenames },
+            OR: [
+              { ticketId: ticket.id },
+              { ticketId: null, uploadedByRole: session.role, uploadedById: session.id },
+            ],
+          },
+          data: { ticketId: ticket.id },
+        });
+        if (linked.count !== filenames.length) throw new HttpError(403, 'Invalid attachment for this ticket.');
+      }
 
       const resolution = await tx.serviceResolution.create({
         data: {
@@ -109,9 +127,6 @@ export async function POST(request: Request, { params: pendingParams }: { params
       actorId: session.id,
       role: session.role,
     });
-
-    // Background sync to Google Sheets
-    syncTicketToGoogleSheets(ticket.id).catch((err) => logger.error('Sheets sync error in resolution', { error: err }));
 
     return NextResponse.json({
       success: true,

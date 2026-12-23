@@ -389,7 +389,8 @@ describe('Security & Concurrency Regression Suite (No-DB Fake Prisma)', () => {
       priority: 'Low',
       status: 'AWAITING_CUSTOMER',
     });
-    const genClose = await generateAndSendOtp('CUS-000124');
+    fakeDbState.ticket.at(-1)!.updatedAt = new Date(100);
+    const genClose = await generateAndSendOtp('closure:tkt-close-004:100');
     assert.ok(genClose.rawOtp);
     setTicketReadBarrier(2);
     const closeRace = await Promise.all([

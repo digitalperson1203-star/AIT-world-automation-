@@ -20,6 +20,8 @@ test('only admins can register a unique engineer with a hashed access key', asyn
   let stored: { franchiseeCode: string; mobile: string; email: string; pinHash: string } | undefined;
   Object.assign(prisma, { $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({
     $executeRaw: async () => 0,
+    $queryRaw: async (_query: unknown, email: string, _canonical: unknown, mobile: string) =>
+      stored && (stored.email === email || stored.mobile === mobile) ? [stored] : [],
     franchisee: {
       create: async ({ data }: { data: { code: string } }) => {
         if (data.code === 'TAKEN') throw { code: 'P2002' };
@@ -27,7 +29,6 @@ test('only admins can register a unique engineer with a hashed access key', asyn
       },
     },
     engineer: {
-      findMany: async () => stored ? [stored] : [],
       create: async ({ data }: { data: typeof stored }) => {
         stored = data;
         return { id: 'new', name: profile.name, specialization: profile.specialization };

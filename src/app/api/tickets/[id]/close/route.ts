@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
-import { verifyOtp } from '@/lib/otp-service';
+import { closureTarget, verifyOtp } from '@/lib/otp-service';
 import { generateConfirmationId } from '@/lib/id-generator';
-import { syncTicketToGoogleSheets } from '@/lib/sheets-service';
 import {
   requireSession,
   requireRole,
@@ -62,15 +61,6 @@ export async function POST(request: Request, { params: pendingParams }: { params
     // Enforce State Machine: Can only close if ticket is in valid state (e.g. AWAITING_CUSTOMER)
     verifyAllowedTransition(ticket.status, 'CLOSED', session.role);
 
-    // Mandatory OTP Verification using canonical customerCode key
-    const otpVerify = await verifyOtp(ticket.customer.customerCode, otp);
-    if (!otpVerify.success) {
-      throw new HttpError(
-        401,
-        otpVerify.message || 'Invalid or expired OTP code. Customer verification failed.'
-      );
-    }
-
     const confirmationCode = generateConfirmationId();
     // High-Entropy Verification Token (256-bit cryptographically random hex, Item 75)
     const verificationToken = crypto.randomBytes(32).toString('hex');
@@ -85,9 +75,13 @@ export async function POST(request: Request, { params: pendingParams }: { params
 
     // Atomic transaction: CAS Ticket Status Update + Customer Confirmation + Tamper-Aware Audit Log
     const result = await prisma.$transaction(async (tx) => {
+      // Commit incorrect attempts, but roll back consumption on a failed closure.
+      const verified = await verifyOtp(closureTarget(ticket), otp, tx);
+      if (!verified.success) return { denied: verified.message };
       const updatedTicket = await transitionTicketStatusCas(tx, {
         ticketId: ticket.id,
         expectedStatus: ticket.status,
+        expectedUpdatedAt: ticket.updatedAt,
         targetStatus: 'CLOSED',
         role: session.role,
       });
@@ -122,6 +116,7 @@ export async function POST(request: Request, { params: pendingParams }: { params
       return { confirmation, updatedTicket };
     });
 
+    if ('denied' in result) throw new HttpError(401, result.denied || 'Invalid closure code.');
     // Structured server log for business event
     logger.event('ticket_closed', {
       ticketId: ticket.id,
@@ -130,9 +125,6 @@ export async function POST(request: Request, { params: pendingParams }: { params
       role: session.role,
       confirmationCode,
     });
-
-    // Background sync to Google Sheets
-    syncTicketToGoogleSheets(ticket.id).catch((err) => logger.error('Sheets sync error in ticket close', { error: err }));
 
     return NextResponse.json({
       success: true,

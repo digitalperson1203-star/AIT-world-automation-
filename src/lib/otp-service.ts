@@ -57,11 +57,15 @@ export async function generateAndSendOtp(target: string): Promise<{ success: boo
  * Atomically reserves an attempt BEFORE comparing to prevent concurrent brute-force,
  * and enforces a strict maximum of 5 attempts before invalidating the OTP.
  */
-export async function verifyOtp(target: string, inputOtp: string): Promise<{ success: boolean; message: string }> {
+export function closureTarget(ticket: { id: string; updatedAt: Date }) {
+  return 'closure:' + ticket.id + ':' + ticket.updatedAt.getTime();
+}
+
+export async function verifyOtp(target: string, inputOtp: string, db: Pick<typeof prisma, 'otpStore'> = prisma): Promise<{ success: boolean; message: string }> {
   const cleanTarget = target.trim();
 
   const now = new Date();
-  const record = await prisma.otpStore.findFirst({
+  const record = await db.otpStore.findFirst({
     where: {
       target: cleanTarget,
       expiresAt: { gte: now },
@@ -75,7 +79,7 @@ export async function verifyOtp(target: string, inputOtp: string): Promise<{ suc
   }
 
   // Reserve an attempt atomically BEFORE comparing hashes
-  const reserved = await prisma.otpStore.updateMany({
+  const reserved = await db.otpStore.updateMany({
     where: {
       id: record.id,
       attempts: { lt: MAX_VERIFY_ATTEMPTS },
@@ -99,7 +103,7 @@ export async function verifyOtp(target: string, inputOtp: string): Promise<{ suc
     const newAttempts = record.attempts + 1;
 
     if (newAttempts >= MAX_VERIFY_ATTEMPTS) {
-      await prisma.otpStore.deleteMany({ where: { id: record.id } });
+      await db.otpStore.deleteMany({ where: { id: record.id } });
       return {
         success: false,
         message: 'Too many incorrect attempts. This verification code has been invalidated. Please request a new code.',
@@ -114,7 +118,7 @@ export async function verifyOtp(target: string, inputOtp: string): Promise<{ suc
   }
 
   // Atomically consume the matched OTP so concurrent requests cannot reuse it
-  const consumed = await prisma.otpStore.deleteMany({ where: { id: record.id } });
+  const consumed = await db.otpStore.deleteMany({ where: { id: record.id } });
   if (consumed.count !== 1) {
     return { success: false, message: 'OTP code has expired or is invalid. Please request a new code.' };
   }

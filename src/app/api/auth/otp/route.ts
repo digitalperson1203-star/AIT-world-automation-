@@ -1,16 +1,17 @@
-import { verifyRequestOrigin } from '@/lib/auth-guard';
+import { requireSession, requireTicketOwner, requireRole, verifyRequestOrigin } from '@/lib/auth-guard';
 import { canDeliver, getEmailConfig } from '@/lib/email-config';
 import { NextResponse } from 'next/server';
 import { sendCustomerOtpEmail } from '@/lib/email-service';
-import { verifyOtp } from '@/lib/otp-service';
+import { closureTarget, verifyOtp } from '@/lib/otp-service';
 import { prisma } from '@/lib/prisma';
 import { signSession, SESSION_COOKIE_NAME, getSessionCookieOptions } from '@/lib/auth-session';
 import { checkRateLimit, recordFailedAttempt } from '@/lib/rate-limit';
 import { recordSecurityAudit, getClientIp } from '@/lib/security-audit';
 import { parseJsonWithLimit } from '@/lib/payload-guard';
+import { customerByMobile } from '@/lib/customer-mobile';
 import { normalizePhoneNumber } from '@/lib/validations';
 import { logger } from '@/lib/logger';
-import { handleApiError } from '@/lib/api-error';
+import { HttpError, handleApiError } from '@/lib/api-error';
 
 const GENERIC_OTP_SENT_MESSAGE =
   'If eligible, check your registered inbox for a verification code.';
@@ -18,6 +19,7 @@ const GENERIC_OTP_SENT_MESSAGE =
 async function findCustomerByTarget(cleanTarget: string) {
   const normalizedEmail = cleanTarget.toLowerCase();
   const normalizedPhone = normalizePhoneNumber(cleanTarget);
+  if (/^\+\d{10,15}$/.test(normalizedPhone)) return customerByMobile(normalizedPhone);
 
   return await prisma.customer.findFirst({
     where: {
@@ -25,8 +27,6 @@ async function findCustomerByTarget(cleanTarget: string) {
         { customerCode: cleanTarget },
         { customerCode: cleanTarget.toUpperCase() },
         { email: { equals: normalizedEmail, mode: 'insensitive' } },
-        { mobile: normalizedPhone },
-        { mobile: cleanTarget },
       ],
     },
   });
@@ -65,9 +65,29 @@ export async function POST(request: Request) {
       if (quota.overBudget) {
         return NextResponse.json({ success: false, message: 'Too many requests.' }, { status: 429 });
       }
-      const customer = await findCustomerByTarget(cleanTarget);
+      let challenge: string | undefined;
+      let owner: string | undefined;
+      if (body.ticketId !== undefined) {
+        const session = await requireSession(request);
+        requireRole(['customer', 'company'], session);
+        if (typeof body.ticketId !== 'string' || !body.ticketId || body.ticketId.length > 100) {
+          throw new HttpError(400, 'Invalid ticket.');
+        }
+        const ticket = await prisma.ticket.findFirst({
+          where: { OR: [{ id: body.ticketId }, { ticketNumber: body.ticketId }] },
+          select: { id: true, customerId: true, updatedAt: true, status: true },
+        });
+        if (!ticket) throw new HttpError(404, 'Service ticket not found.');
+        requireTicketOwner(ticket, session);
+        if (ticket.status !== 'AWAITING_CUSTOMER') throw new HttpError(409, 'Ticket is not awaiting confirmation.');
+        challenge = closureTarget(ticket);
+        owner = ticket.customerId;
+      }
+      const customer = owner
+        ? await prisma.customer.findUnique({ where: { id: owner } })
+        : await findCustomerByTarget(cleanTarget);
 
-      // Canonicalize OTP key to customerCode when customer exists; never send emails to unknown targets
+      // Login and closure use separate server-selected challenges.
       if (!customer || !canDeliver(config, customer.email)) {
         const unknownKey = `otp-send:${cleanTarget.toLowerCase()}`;
         const unknownCheck = await checkRateLimit(unknownKey, { maxAttempts: 3, lockoutMinutes: 10 });
@@ -97,7 +117,7 @@ export async function POST(request: Request) {
         });
       }
 
-      const result = await sendCustomerOtpEmail(customer.customerCode, customer.email);
+      const result = await sendCustomerOtpEmail(challenge ?? customer.customerCode, customer.email);
 
       logger.event('otp_requested', {
         target: customer.customerCode,

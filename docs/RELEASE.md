@@ -9,3 +9,15 @@ Use Node.js 22.13 or later, npm, PostgreSQL and a PostgreSQL backup plan. Keep t
 5. If verification fails, hold traffic and restore the previous application release. Check schema compatibility before rollback and restore backups only through the approved recovery procedure.
 
 New uploads are stored in PostgreSQL. Retain uploads/ for legacy files. Google Sheets synchronization is not implemented.
+
+## Client addresses and rate limits
+
+Keep TRUST_PROXY=false on direct listeners. For a trusted single ingress set TRUST_PROXY=true in the service environment and restart only after restricting origin access to the proxy and confirming it overwrites X-Forwarded-For with the client IP or appends the observed client as the rightmost hop. It must overwrite or strip X-Real-IP too. For multiple proxies normalize the chain at the final trusted hop. Verify with two controlled clients that IP buckets differ and supplied headers cannot change the observed address. Without this setting clients share the loopback limit.
+
+## Operations and recovery
+
+- To recover an engineer account, verify the individual independently using the registered contact. Use Reset access key on the Engineers page and provide the new key through a private channel. This revokes engineer sessions and records the action.
+- For admin recovery, an authorized host operator verifies the administrator through the company's established channel, rotates COMPANY_ADMIN_PASSWORD_HASH in the host secret store (or COMPANY_ADMIN_PASSWORD if no hash is configured), removes any obsolete fallback, and rolls out the change to all instances. Keep access restricted during rotation. From a trusted operator console with the correct database connection and RECOVERY_OPERATOR set to the operator account identifier, run `npx tsx scripts/finish-admin-recovery.ts --confirm-rotated` to revoke admin sessions and record the recovery. Never put a password on the command line.
+- Upload storage defaults to 500 MiB and 5,000 files per role and account. Set UPLOAD_QUOTA_MB to a positive whole number to change the byte limit. Use `npx tsx scripts/upload-inventory.ts` for unlinked counts and sizes. An unlinked file can be in use. Retain it until an approved retention process permits removal.
+- Ticket creation clients should reuse the same Idempotency-Key (16–100 URL-safe alphanumeric, hyphen or underscore characters) and payload for retries. A new submission requires a fresh key.
+- For database enforcement, first run `npx tsx scripts/report-mobile-duplicates.ts` and review any duplicate groups. Only after a verified backup and operator approval, run scripts/customer-mobile-index.sql once outside a transaction. Check index validity before relying on it. Preserve existing rows and review any failed concurrent build separately.

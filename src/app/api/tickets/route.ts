@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { ticketSearch } from '@/lib/ticket-search';
 import { prisma } from '@/lib/prisma';
 import { generateTicketId } from '@/lib/id-generator';
-import { syncTicketToGoogleSheets } from '@/lib/sheets-service';
 import {
   createTicketSchema,
   customerIdentifierSchema,
@@ -56,15 +57,7 @@ export async function GET(request: Request) {
     }
 
     if (query) {
-      where.OR = [
-        { ticketNumber: { contains: query } },
-        { productName: { contains: query } },
-        { serialNumber: { contains: query } },
-        { problemDescription: { contains: query } },
-        { customer: { name: { contains: query } } },
-        { customer: { companyName: { contains: query } } },
-        { customer: { customerCode: { contains: query } } },
-      ];
+      where.OR = ticketSearch(query);
     }
 
     const paginationResult = paginationQuerySchema.safeParse({
@@ -210,12 +203,34 @@ export async function POST(request: Request) {
 
     const initialStatus = effectiveEngineerId ? 'ASSIGNED' : 'NEW';
 
+    const key = request.headers.get('Idempotency-Key');
+    if (key !== null && !/^[a-zA-Z0-9_-]{16,100}$/.test(key)) throw new HttpError(400, 'Invalid request key.');
+    const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    const requestId = key ? digest([session.role, session.id, key]).slice(0, 32) : undefined;
+    const reason = requestId ? 'Initial ticket filing ' + digest(parseResult.data) : 'Initial ticket filing';
+
     // Atomic transaction: Sequence allocation + Ticket Creation + Tamper-Aware Audit Log(s)
     const ticket = await prisma.$transaction(async (tx) => {
+      if (requestId) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${requestId}))`;
+        const previous = await tx.ticket.findUnique({
+          where: { id: requestId }, include: { customer: true, engineer: true },
+        });
+        if (previous) {
+          const original = await tx.auditLog.findFirst({
+            where: { ticketId: requestId, action: 'Ticket Created', reason }, select: { id: true },
+          });
+          if (!original || previous.customerId !== effectiveCustomerId) {
+            throw new HttpError(409, 'Request key already used for different details.');
+          }
+          return previous;
+        }
+      }
       const ticketNumber = await generateTicketId(tx);
 
       const created = await tx.ticket.create({
         data: {
+          id: requestId,
           ticketNumber,
           customerId: effectiveCustomerId,
           productName,
@@ -241,7 +256,7 @@ export async function POST(request: Request) {
           resource: `Ticket:${created.ticketNumber}`,
           beforeState: null,
           afterState: initialStatus,
-          reason: 'Initial ticket filing',
+          reason,
           ip,
         },
         tx
@@ -275,9 +290,6 @@ export async function POST(request: Request) {
       actorId: session.id,
       role: session.role,
     });
-
-    // Background sync to Google Sheets
-    syncTicketToGoogleSheets(ticket.id).catch((err) => logger.error('Auto sheets sync error', { error: err }));
 
     return NextResponse.json({
       success: true,

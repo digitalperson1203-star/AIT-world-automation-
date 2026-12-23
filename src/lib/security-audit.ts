@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+import { logger } from './logger';
 import { prisma } from './prisma';
 
 export type SecurityEventType =
@@ -20,7 +22,6 @@ export interface SecurityAuditParams {
   details?: string;
 }
 
-const VALID_IP_REGEX = /^[0-9a-fA-F:.]{3,45}$/;
 
 /**
  * Extracts client IP address safely.
@@ -29,20 +30,9 @@ const VALID_IP_REGEX = /^[0-9a-fA-F:.]{3,45}$/;
  */
 export function getClientIp(request: Request): string {
   if (process.env.TRUST_PROXY === 'true') {
-    const realIp = request.headers.get('x-real-ip')?.trim();
-    if (realIp && VALID_IP_REGEX.test(realIp)) {
-      return realIp;
-    }
     const forwarded = request.headers.get('x-forwarded-for');
-    if (forwarded) {
-      const parts = forwarded
-        .split(',')
-        .map((p) => p.trim())
-        .filter((p) => VALID_IP_REGEX.test(p));
-      if (parts.length > 0) {
-        return parts[parts.length - 1];
-      }
-    }
+    const address = forwarded ? forwarded.split(',').at(-1)?.trim() : request.headers.get('x-real-ip')?.trim();
+    if (address && isIP(address)) return address;
   }
   return '127.0.0.1';
 }
@@ -64,7 +54,7 @@ export async function recordSecurityAudit(params: SecurityAuditParams): Promise<
         details: params.details || null,
       },
     });
-  } catch (error) {
-    console.error('[SECURITY AUDIT LOG ERROR]', error);
+  } catch {
+    logger.error('SECURITY_AUDIT_WRITE_FAILED', { event: params.event });
   }
 }

@@ -1,8 +1,10 @@
-import AppIcon from '@/components/AppIcon';
+import { supersededClosure } from '@/lib/confirmation';
+import Image from 'next/image';
 import React from 'react';
 import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
@@ -24,15 +26,21 @@ export default async function VerificationPage({ params: pendingParams }: { para
       ],
     },
     select: {
+      id: true,
       confirmationCode: true,
       verificationToken: true,
       tokenRevokedAt: true,
-      tokenRevocationReason: true,
       actionType: true,
       verificationMethod: true,
       confirmedAt: true,
       ticket: {
         select: {
+          status: true,
+          confirmations: {
+            select: { id: true, confirmedAt: true },
+            orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
+            take: 2,
+          },
           ticketNumber: true,
           productName: true,
           serialNumber: true,
@@ -46,7 +54,7 @@ export default async function VerificationPage({ params: pendingParams }: { para
     },
   });
 
-  const isRevoked = confirmation?.tokenRevokedAt !== null && confirmation?.tokenRevokedAt !== undefined;
+  const isRevoked = confirmation && (confirmation.tokenRevokedAt !== null || supersededClosure(confirmation));
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
@@ -54,7 +62,7 @@ export default async function VerificationPage({ params: pendingParams }: { para
         {/* Header */}
         <div className="bg-primary-container text-white p-6 text-center">
           <div className="w-14 h-14 bg-white rounded-full flex items-center justify-center mx-auto mb-3 p-2 shadow-sm">
-            <img src="/logo.png" alt="AIT WORLD AUTOMATION" className="w-full h-full object-contain" />
+            <Image unoptimized width={537} height={465} src="/logo.png" alt="AIT WORLD AUTOMATION" className="w-full h-full object-contain" />
           </div>
           <h1 className="text-xl font-extrabold tracking-tight uppercase">AIT WORLD AUTOMATION</h1>
           <p className="text-xs text-white/90 mt-0.5 font-medium">customer service portal &bull; Record Verification</p>
@@ -74,13 +82,8 @@ export default async function VerificationPage({ params: pendingParams }: { para
                 <AppIcon name="warning" className="text-amber-600 text-4xl mb-1" />
                 <div className="text-amber-900 font-bold text-lg">⚠️ VERIFICATION TOKEN REVOKED</div>
                 <div className="text-amber-800 text-xs mt-1">
-                  This QR verification record was officially revoked by the administrator or customer and is no longer valid proof.
+                  This confirmation has been revoked or superseded and is no longer valid proof.
                 </div>
-                {confirmation.tokenRevocationReason && (
-                  <div className="mt-3 p-2 bg-white/80 rounded border border-amber-200 text-left text-xs font-mono text-amber-950">
-                    <strong>Reason:</strong> {confirmation.tokenRevocationReason}
-                  </div>
-                )}
                 {confirmation.tokenRevokedAt && (
                   <div className="text-[11px] text-amber-700 mt-2">
                     Revoked on: {new Date(confirmation.tokenRevokedAt).toLocaleString('en-IN')}

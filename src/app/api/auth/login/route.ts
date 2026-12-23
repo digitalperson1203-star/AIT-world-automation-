@@ -1,6 +1,7 @@
+import { verifyRequestOrigin } from '@/lib/auth-guard';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { signSession, SESSION_COOKIE_NAME, getSessionCookieOptions } from '@/lib/auth-session';
+import { revokeSession, signSession, SESSION_COOKIE_NAME, getSessionCookieOptions } from '@/lib/auth-session';
 import { verifyPasswordAsync, timingSafeEqualStr } from '@/lib/password-utils';
 import { checkRateLimit, recordFailedAttempt, clearFailedAttempts } from '@/lib/rate-limit';
 import { recordSecurityAudit, getClientIp } from '@/lib/security-audit';
@@ -23,11 +24,12 @@ function buildCanonicalAccountRateLimitKey(role: string, identifier?: string, ma
 
 export async function POST(request: Request) {
   try {
+    verifyRequestOrigin(request);
     const ip = getClientIp(request);
     const body = await parseJsonWithLimit(request);
     const { role, identifier, password } = body;
 
-    if (!role || typeof role !== 'string' || !password || typeof password !== 'string') {
+    if (!role || typeof role !== 'string' || !password || typeof password !== 'string' || password.length > 1024) {
       return NextResponse.json(
         { success: false, message: 'Role and credential are required.' },
         { status: 400 }
@@ -38,7 +40,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'Invalid role requested.' }, { status: 400 });
     }
 
-    if (role === 'engineer' && (!identifier || typeof identifier !== 'string' || !identifier.trim())) {
+    if (role === 'engineer' && (!identifier || typeof identifier !== 'string' || !identifier.trim() || identifier.length > 254)) {
       return NextResponse.json(
         { success: false, message: 'Registered engineer email or mobile is required.' },
         { status: 400 }
@@ -216,6 +218,13 @@ export async function POST(request: Request) {
       name: engineer.name,
       email: engineer.email,
     });
+
+    // If recovery raced credential verification, do not issue the old login.
+    const current = await prisma.engineer.findUnique({ where: { id: engineer.id }, select: { pinHash: true } });
+    if (current?.pinHash !== engineer.pinHash) {
+      await revokeSession(token);
+      return NextResponse.json({ success: false, message: 'Sign in again with your new key.' }, { status: 401 });
+    }
 
     await recordSecurityAudit({
       event: 'LOGIN_SUCCESS',

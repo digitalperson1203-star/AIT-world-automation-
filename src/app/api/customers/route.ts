@@ -1,6 +1,7 @@
 import { canDeliver, getEmailConfig } from '@/lib/email-config';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { mobileMatches } from '@/lib/customer-mobile';
 import { generateCustomerId } from '@/lib/id-generator';
 import { createCustomerSchema, paginationQuerySchema } from '@/lib/validations';
 import { requireSession, requireRole, verifyRequestOrigin } from '@/lib/auth-guard';
@@ -123,6 +124,11 @@ export async function POST(request: Request) {
 
     // Atomic transaction: Sequence allocation + Customer Creation + Tamper-Aware Audit Log
     const customer = await prisma.$transaction(async (tx) => {
+      // Serialize competing registrations for this canonical phone only.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mobile}))`;
+      if ((await mobileMatches(tx, mobile)).length) {
+        throw new HttpError(409, 'This mobile number is already registered.');
+      }
       const customerCode = await generateCustomerId(tx);
 
       const created = await tx.customer.create({
@@ -157,6 +163,9 @@ export async function POST(request: Request) {
   } catch (error: any) {
     if (error?.code === 'P2002' && error.meta?.target?.includes('email')) {
       return NextResponse.json({ success: false, message: 'This email is already registered.' }, { status: 409 });
+    }
+    if (error?.code === 'P2002') {
+      return NextResponse.json({ success: false, message: 'Customer contact details already registered.' }, { status: 409 });
     }
     return handleApiError(error, 'Customer POST');
   }

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import AppIcon from '@/components/AppIcon';
 import AddEngineer from '@/components/AddEngineer';
 
@@ -20,16 +20,20 @@ interface Engineer {
 }
 
 function CreateTicketForm() {
-  const router = useRouter();
+  const [loadError, setLoadError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [retry, setRetry] = useState(0);
   const searchParams = useSearchParams();
   const preselectedCustomerId = searchParams.get('customerId');
 
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [engineerSearch, setEngineerSearch] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [engineers, setEngineers] = useState<Engineer[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Form Fields
-  const [selectedCustomerId, setSelectedCustomerId] = useState(preselectedCustomerId || '');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedCustomerCode, setSelectedCustomerCode] = useState('');
   const [productName, setProductName] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
@@ -66,36 +70,34 @@ function CreateTicketForm() {
   };
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     async function loadData() {
       try {
-        const [cRes, eRes] = await Promise.all([
-          fetch('/api/customers'),
-          fetch('/api/engineers'),
-        ]);
-        const cData = await cRes.json();
-        const eData = await eRes.json();
-
-        if (cData.success) {
-          setCustomers(cData.customers);
-          if (preselectedCustomerId) {
-            const found = cData.customers.find((c: Customer) => c.id === preselectedCustomerId);
-            if (found) {
-              setSelectedCustomerId(found.id);
-              setSelectedCustomerCode(found.customerCode);
-            }
-          }
+        const params = new URLSearchParams({ customer: customerSearch, engineer: engineerSearch });
+        if (preselectedCustomerId) params.set('customerId', preselectedCustomerId);
+        const res = await fetch('/api/tickets/options?' + params, { signal });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error();
+        if (signal.aborted) return;
+        const options: Customer[] = data.customers;
+        setCustomers(old => [...old.filter(c => c.id === selectedCustomerId && !options.some(o => o.id === c.id)), ...options]);
+        setEngineers(old => [...old.filter(e => e.id === engineerId && !data.engineers.some((o: Engineer) => o.id === e.id)), ...data.engineers]);
+        const found = options.find(c => c.id === preselectedCustomerId);
+        if (loading && !selectedCustomerId && found) {
+          setSelectedCustomerId(found.id);
+          setSelectedCustomerCode(found.customerCode);
         }
-        if (eData.success) {
-          setEngineers(eData.engineers);
-        }
-      } catch (err) {
-        console.error(err);
+        setLoadError('');
+      } catch {
+        if (!signal.aborted) setLoadError('Could not load customers or engineers.');
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     }
-    loadData();
-  }, [preselectedCustomerId]);
+    const timer = setTimeout(loadData, loading ? 0 : 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [preselectedCustomerId, retry, customerSearch, engineerSearch, selectedCustomerId, engineerId, loading]);
 
   const handleCustomerChange = (cid: string) => {
     setSelectedCustomerId(cid);
@@ -103,45 +105,51 @@ function CreateTicketForm() {
     setSelectedCustomerCode(found ? found.customerCode : '');
   };
 
+  const submission = useRef<{ body: string; key: string } | null>(null);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || loading || loadError) return;
+    setFormError('');
     if (!selectedCustomerId) {
-      alert('Please select a customer.');
+      setFormError('Please select a customer.');
       return;
     }
     setSubmitting(true);
     try {
+      const body = JSON.stringify({ customerId: selectedCustomerId, productName, serialNumber,
+        problemDescription, priority, engineerId, visitDate });
+      if (submission.current?.body !== body) submission.current = { body, key: crypto.randomUUID() };
       const res = await fetch('/api/tickets', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerId: selectedCustomerId,
-          productName,
-          serialNumber,
-          problemDescription,
-          priority,
-          engineerId,
-          visitDate,
-        }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submission.current.key },
+        body,
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success && data.ticket) {
+        submission.current = null;
         setCreatedTicket(data.ticket);
       } else {
-        alert(data.message || 'Failed to create ticket.');
+        setFormError(data.message || 'Failed to create ticket.');
       }
     } catch (err) {
       console.error(err);
-      alert('Error creating ticket.');
+      setFormError('Could not confirm creation. Check tickets before retrying.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (loading) return <p role="status" className="p-6 text-center">Loading customers and engineers...</p>;
+  if (loadError) return (
+    <div role="alert" className="p-6 text-center">
+      {loadError} <button className="btn-secondary" onClick={() => { setLoading(true); setRetry(v => v + 1); }}>Retry</button>
+    </div>
+  );
+
   if (createdTicket) {
     return (
       <div className="max-w-xl mx-auto py-8">
-        <div className="card-container bg-white text-center p-8 space-y-6">
+        <div className="card-container bg-white text-center p-4 sm:p-8 space-y-6 break-words">
           <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
             <AppIcon name="check_circle" className="text-4xl" />
           </div>
@@ -149,7 +157,7 @@ function CreateTicketForm() {
           
           <div className="bg-slate-50 border border-border-subtle p-4 rounded text-center space-y-1">
             <div className="text-xs text-text-secondary uppercase font-semibold">Generated Unique Ticket ID</div>
-            <div className="text-3xl font-mono font-extrabold text-primary-container">
+            <div className="text-xl sm:text-3xl break-all font-mono font-extrabold text-primary-container">
               {createdTicket.ticketNumber}
             </div>
             <div className="text-xs text-slate-500">
@@ -204,12 +212,16 @@ function CreateTicketForm() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="card-container bg-white p-6 space-y-6">
+      <form aria-describedby={formError ? "ticket-error" : undefined} onSubmit={handleSubmit} className="card-container bg-white p-6 space-y-6">
         {/* Customer Selection & Auto Customer ID */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-4 border-b border-border-subtle">
           <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-text-secondary mb-1">Select Customer *</label>
-            <select
+            <label className="block mb-3 text-xs font-semibold">Find customer
+              <input type="search" className="mt-1 block w-full rounded border p-2 text-sm" value={customerSearch}
+                placeholder="Name, company or customer code" onChange={e => setCustomerSearch(e.target.value)} />
+            </label>
+            <label htmlFor="field-1" className="block text-xs font-semibold text-text-secondary mb-1">Select Customer *</label>
+            <select id="field-1"
               required
               value={selectedCustomerId}
               onChange={(e) => handleCustomerChange(e.target.value)}
@@ -231,8 +243,8 @@ function CreateTicketForm() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">Customer ID (Auto-Filled)</label>
-            <input
+            <label htmlFor="field-2" className="block text-xs font-semibold text-text-secondary mb-1">Customer ID (Auto-Filled)</label>
+            <input id="field-2"
               type="text"
               readOnly
               value={selectedCustomerCode || 'CUS-XXXXXX'}
@@ -247,8 +259,8 @@ function CreateTicketForm() {
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1">Product Name *</label>
-              <input
+              <label htmlFor="field-3" className="block text-xs font-semibold text-text-secondary mb-1">Product Name *</label>
+              <input id="field-3"
                 type="text"
                 required
                 value={productName}
@@ -258,8 +270,8 @@ function CreateTicketForm() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1">Serial Number / Asset Tag</label>
-              <input
+              <label htmlFor="field-4" className="block text-xs font-semibold text-text-secondary mb-1">Serial Number / Asset Tag</label>
+              <input id="field-4"
                 type="text"
                 value={serialNumber}
                 onChange={(e) => setSerialNumber(e.target.value)}
@@ -270,8 +282,8 @@ function CreateTicketForm() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-text-secondary mb-1">Problem Description *</label>
-            <textarea
+            <label htmlFor="field-5" className="block text-xs font-semibold text-text-secondary mb-1">Problem Description *</label>
+            <textarea id="field-5"
               required
               rows={3}
               value={problemDescription}
@@ -283,8 +295,8 @@ function CreateTicketForm() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1">Priority</label>
-              <select
+              <label htmlFor="field-6" className="block text-xs font-semibold text-text-secondary mb-1">Priority</label>
+              <select id="field-6"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value)}
                 className="w-full p-2 border border-border-subtle rounded text-sm bg-white"
@@ -296,6 +308,10 @@ function CreateTicketForm() {
               </select>
             </div>
             <div>
+              <label className="block mb-3 text-xs font-semibold">Find engineer
+                <input type="search" className="mt-1 block w-full rounded border p-2 text-sm" value={engineerSearch}
+                  placeholder="Name, specialization or franchisee code" onChange={e => setEngineerSearch(e.target.value)} />
+              </label>
               <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                 <label htmlFor="assign-engineer" className="text-xs font-semibold text-text-secondary">Assign Engineer</label>
                 <AddEngineer onCreated={engineer => {
@@ -318,8 +334,8 @@ function CreateTicketForm() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1">Scheduled Visit Date</label>
-              <input
+              <label htmlFor="field-7" className="block text-xs font-semibold text-text-secondary mb-1">Scheduled Visit Date</label>
+              <input id="field-7"
                 type="date"
                 value={visitDate}
                 onChange={(e) => setVisitDate(e.target.value)}
@@ -330,10 +346,11 @@ function CreateTicketForm() {
         </div>
 
         {/* Submit Actions */}
-        <div className="pt-4 border-t border-border-subtle flex justify-end gap-3">
+        <div className="pt-4 border-t border-border-subtle flex flex-wrap justify-end gap-3">
           <Link href="/company/tickets" className="btn-secondary">
             Cancel
           </Link>
+          {formError && <p id="ticket-error" role="alert" className="w-full text-sm text-red-700">{formError}</p>}
           <button type="submit" disabled={submitting} className="btn-primary">
             {submitting ? 'Generating Ticket...' : 'Create Ticket'}
           </button>

@@ -1,12 +1,16 @@
-import AppIcon from '@/components/AppIcon';
+import Pager from '@/components/Pager';
+import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
-export default async function CustomerDetailPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+export default async function CustomerDetailPage({ params: pendingParams, searchParams }: { searchParams: Promise<{ page?: string }>; params: Promise<{ id: string }> }) {
+  const currentPage = pageNumber((await searchParams).page);
+  const offset = (currentPage - 1) * pageSize;
   const params = await pendingParams;
   await requirePageSession('company');
   const { id } = params;
@@ -16,12 +20,13 @@ export default async function CustomerDetailPage({ params: pendingParams }: { pa
       OR: [{ id }, { customerCode: id }],
     },
     include: {
+      _count: { select: { tickets: true } },
       tickets: {
+        skip: offset, take: pageSize,
         include: {
-          engineer: true,
-          confirmations: { orderBy: { confirmedAt: 'desc' } },
+          engineer: { select: { name: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       },
     },
   });
@@ -75,7 +80,7 @@ export default async function CustomerDetailPage({ params: pendingParams }: { pa
           </div>
           <div className="flex flex-wrap gap-2">
             <span className="px-3 py-1 rounded bg-slate-100 text-slate-800 font-bold text-sm">
-              Total Service Tickets: {customer.tickets.length}
+              Total Service Tickets: {customer._count.tickets}
             </span>
           </div>
         </div>
@@ -108,7 +113,7 @@ export default async function CustomerDetailPage({ params: pendingParams }: { pa
             </p>
           </div>
           <span className="text-xs font-mono font-bold bg-primary-container text-white px-2.5 py-1 rounded">
-            {customer.customerCode} → {customer.tickets.length} Tickets
+            {customer.customerCode} → {customer._count.tickets} Tickets
           </span>
         </div>
 
@@ -184,6 +189,7 @@ export default async function CustomerDetailPage({ params: pendingParams }: { pa
           )}
         </div>
       </div>
+      <Pager page={currentPage} total={customer._count.tickets} />
     </div>
   );
 }

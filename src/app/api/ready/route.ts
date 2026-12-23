@@ -13,7 +13,15 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     validateEnv();
-    await prisma.$queryRaw`SELECT "id" FROM "Ticket" LIMIT 1`;
+    // Resolve required portal columns without reading customer records.
+    await prisma.$queryRaw`
+      SELECT t."engineerId", e."franchiseeCode", f.code, c.mobile, a.content,
+             s."revokedAt", o.attempts, l.hash, h.event, r."engineerNotes",
+             v."tokenRevokedAt", q."lastValue", b."lockedUntil"
+      FROM "Ticket" t, "Engineer" e, "Franchisee" f, "Customer" c, "Attachment" a,
+           "SessionRecord" s, "OtpStore" o, "AuditLog" l, "SecurityAuditLog" h,
+           "ServiceResolution" r, "CustomerConfirmation" v, "SequenceCounter" q, "LoginAttempt" b
+      WHERE false`;
 
     return NextResponse.json(
       {

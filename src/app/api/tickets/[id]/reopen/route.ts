@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { generateConfirmationId } from '@/lib/id-generator';
-import { syncTicketToGoogleSheets } from '@/lib/sheets-service';
 import {
   requireSession,
   requireRole,
@@ -78,6 +77,11 @@ export async function POST(request: Request, { params: pendingParams }: { params
         role: session.role,
       });
 
+      await tx.customerConfirmation.updateMany({
+        where: { ticketId: ticket.id, actionType: 'CLOSED', tokenRevokedAt: null },
+        data: { tokenRevokedAt: new Date(), tokenRevocationReason: 'Ticket reopened' },
+      });
+
       const confirmation = await tx.customerConfirmation.create({
         data: {
           ticketId: ticket.id,
@@ -116,9 +120,6 @@ export async function POST(request: Request, { params: pendingParams }: { params
       role: session.role,
       reopenReason,
     });
-
-    // Background sync to Google Sheets
-    syncTicketToGoogleSheets(ticket.id).catch((err) => logger.error('Sheets sync error in reopen', { error: err }));
 
     return NextResponse.json({
       success: true,

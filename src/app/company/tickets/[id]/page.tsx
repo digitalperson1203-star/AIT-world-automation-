@@ -1,14 +1,15 @@
-import AppIcon from '@/components/AppIcon';
+import Assignment from './Assignment';
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { requirePageSession } from '@/lib/auth-guard';
+import AppIcon from '@/components/AppIcon';
 
 export const revalidate = 0;
 
 export default async function CompanyTicketDetailPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
   const params = await pendingParams;
-  await requirePageSession('company');
+  const session = await requirePageSession('company');
   const { id } = params;
 
   const ticket = await prisma.ticket.findFirst({
@@ -18,9 +19,8 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
     include: {
       customer: true,
       engineer: true,
-      resolutions: { orderBy: { submittedAt: 'desc' } },
-      confirmations: { orderBy: { confirmedAt: 'desc' } },
-      auditLogs: { orderBy: { timestamp: 'asc' } },
+      resolutions: { take: 1, orderBy: { submittedAt: 'desc' } },
+      confirmations: { take: 1, orderBy: { confirmedAt: 'desc' } },
     },
   });
 
@@ -35,6 +35,10 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
     );
   }
 
+  const canAssign = session.id === 'admin' && ticket.status !== 'CLOSED';
+  const engineers = canAssign ? await prisma.engineer.findMany({
+    select: { id: true, name: true, franchiseeCode: true }, take: 30, orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  }) : [];
   const latestRes = ticket.resolutions[0];
   const latestConf = ticket.confirmations[0];
 
@@ -123,6 +127,8 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
                 <span className="text-xs font-semibold text-text-secondary uppercase block">Assigned Engineer</span>
                 <span className="font-medium text-text-primary">{ticket.engineer ? ticket.engineer.name : 'Unassigned'}</span>
               </div>
+              {canAssign && <Assignment key={ticket.updatedAt.toISOString()} id={ticket.id}
+                current={ticket.engineerId} engineers={engineers} />}
 
               <div>
                 <span className="text-xs font-semibold text-text-secondary uppercase block">Service Visit Date</span>

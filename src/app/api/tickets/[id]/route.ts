@@ -1,3 +1,4 @@
+import { pageNumber, pageSize } from '@/lib/paging';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSession, requireTicketAccess } from '@/lib/auth-guard';
@@ -17,6 +18,8 @@ export async function GET(request: Request, { params: pendingParams }: { params:
     }
     const id = idParse.data;
 
+    const historyPage = pageNumber(new URL(request.url).searchParams.get('historyPage'));
+    const skip = (historyPage - 1) * pageSize;
     const ticket = await prisma.ticket.findFirst({
       where: {
         OR: [
@@ -27,9 +30,9 @@ export async function GET(request: Request, { params: pendingParams }: { params:
       include: {
         customer: true,
         engineer: true,
-        resolutions: { orderBy: { submittedAt: 'desc' } },
-        confirmations: { orderBy: { confirmedAt: 'desc' } },
-        auditLogs: { orderBy: { timestamp: 'desc' } },
+        resolutions: { skip, take: pageSize, orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }] },
+        confirmations: { skip, take: pageSize, orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }] },
+        auditLogs: { skip, take: pageSize, orderBy: [{ timestamp: 'desc' }, { id: 'desc' }] },
       },
     });
 

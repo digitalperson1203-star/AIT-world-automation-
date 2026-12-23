@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { syncTicketToGoogleSheets } from '@/lib/sheets-service';
 import {
   requireSession,
   requireRole,
@@ -63,6 +62,10 @@ export async function POST(request: Request, { params: pendingParams }: { params
       const updated = await transitionTicketStatusCas(tx, {
         ticketId: ticket.id,
         expectedStatus: ticket.status,
+        expectedEngineerId: ticket.engineerId,
+        include: { customer: { select: {
+          customerCode: true, companyName: true, name: true, mobile: true, address: true,
+        } } },
         targetStatus: 'IN_PROGRESS',
         role: session.role,
       });
@@ -97,9 +100,6 @@ export async function POST(request: Request, { params: pendingParams }: { params
       actorId: session.id,
       role: session.role,
     });
-
-    // Background sync to Google Sheets
-    syncTicketToGoogleSheets(ticket.id).catch((err) => logger.error('Sheets sync error in start ticket', { error: err }));
 
     return NextResponse.json({
       success: true,

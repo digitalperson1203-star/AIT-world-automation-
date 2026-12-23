@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { SessionData } from '@/lib/auth-session';
@@ -10,32 +10,6 @@ import AppIcon from '@/components/AppIcon';
 export default function Header({ role }: { role: SessionData['role'] }) {
   const pathname = usePathname();
   const isLogin = pathname === '/login' || pathname.endsWith('/login');
-
-  const [sheetsStatus, setSheetsStatus] = useState<string>('Not Connected');
-  const [isSynced, setIsSynced] = useState<boolean>(false);
-
-  const showCompanyStatus = !isLogin && role === 'company' && pathname.startsWith('/company');
-  useEffect(() => {
-    async function checkSheets() {
-      try {
-        const res = await fetch('/api/sheets-sync');
-        const data = await res.json();
-        if (data.success && data.isSynced) {
-          setSheetsStatus(data.statusText);
-          setIsSynced(true);
-        } else {
-          setSheetsStatus(data.statusText || 'Not Connected');
-          setIsSynced(false);
-        }
-      } catch (err) {
-        setSheetsStatus('Not Connected');
-        setIsSynced(false);
-      }
-    }
-    if (showCompanyStatus) {
-      checkSheets();
-    }
-  }, [showCompanyStatus]);
 
   if (isLogin) return null;
 
@@ -133,11 +107,8 @@ export default function Header({ role }: { role: SessionData['role'] }) {
           <div className="flex items-center gap-1 sm:gap-3">
             {role === 'company' && (
               <div className="flex items-center gap-2">
-                <span className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium ${
-                  isSynced ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'
-                }`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${isSynced ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></span>
-                  Google Sheets: {sheetsStatus}
+                <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                  Google Sheets: Unavailable
                 </span>
                 <Link href="/company/tickets/create" aria-label="Create Ticket" className="btn-primary max-sm:px-3">
                   <AppIcon name="add" className="text-sm" />

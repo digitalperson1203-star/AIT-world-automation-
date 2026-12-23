@@ -13,7 +13,7 @@ export const SESSION_COOKIE_NAME = 'ait_session';
 
 function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET;
-  if (!secret) {
+  if (!secret || (process.env.NODE_ENV === 'production' && secret.length < 32)) {
     throw new Error('AUTH_SECRET is required');
   }
   return secret;
@@ -144,7 +144,7 @@ export async function verifySession(token: string): Promise<SessionData | null> 
     const session = JSON.parse(payloadJson) as SessionData;
 
     // Check expiration timestamp
-    if (session.expiresAt && session.expiresAt < Math.floor(Date.now() / 1000)) {
+    if (!session.id || !session.expiresAt || session.expiresAt <= Math.floor(Date.now() / 1000)) {
       return null;
     }
 
@@ -180,8 +180,8 @@ export async function revokeSession(token: string): Promise<boolean> {
         data: { revokedAt: new Date() },
       });
       return true;
-    } catch (err) {
-      console.error('Session revocation error:', err);
+    } catch {
+      console.error('Session revocation failed');
       return false;
     }
   }
@@ -195,18 +195,18 @@ export async function getSessionFromRequest(request: Request): Promise<SessionDa
   const cookieHeader = request.headers.get('cookie') || '';
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`));
   if (!match) return null;
-  const token = decodeURIComponent(match[1]);
-  return await verifySession(token);
+  try {
+    return await verifySession(decodeURIComponent(match[1]));
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Extracts and verifies the session from either the passed Request or the Next.js cookies store.
  */
 export async function getSession(request?: Request): Promise<SessionData | null> {
-  if (request) {
-    const session = await getSessionFromRequest(request);
-    if (session) return session;
-  }
+  if (request) return getSessionFromRequest(request);
   try {
     const { cookies } = await import('next/headers');
     const cookieStore = await cookies();

@@ -1,5 +1,7 @@
 'use client';
 
+import { loginDestination } from '@/lib/login-destination';
+
 import Image from 'next/image';
 import React, { useState } from 'react';
 import AppIcon from '@/components/AppIcon';
@@ -69,7 +71,7 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        window.location.replace('/customer');
+        window.location.replace(loginDestination('customer', window.location.search));
       } else {
         setErrorMsg(data.message || 'Invalid verification code.');
       }
@@ -98,7 +100,7 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        window.location.replace('/engineer');
+        window.location.replace(loginDestination('engineer', window.location.search));
       } else {
         setErrorMsg(data.message || 'Engineer authentication failed.');
       }
@@ -126,7 +128,7 @@ export default function UnifiedLoginPage() {
       });
       const data = await res.json();
       if (data.success) {
-        window.location.replace('/company');
+        window.location.replace(loginDestination('company', window.location.search));
       } else {
         setErrorMsg(data.message || 'Invalid administrator passkey.');
       }
@@ -195,7 +197,7 @@ export default function UnifiedLoginPage() {
 
         {/* Error Notification */}
         {errorMsg && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-800 flex items-center gap-2">
+          <div id="login-error" role="alert" className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-800 flex items-center gap-2">
             <AppIcon name="error" className="text-sm text-red-600" />
             <span>{errorMsg}</span>
           </div>
@@ -205,12 +207,12 @@ export default function UnifiedLoginPage() {
         {activeTab === 'customer' && (
           <div>
             {customerStep === 'input' ? (
-              <form onSubmit={handleCustomerSendOtp} className="space-y-4">
+              <form aria-describedby={errorMsg ? "login-error" : undefined} onSubmit={handleCustomerSendOtp} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
+                  <label htmlFor="field-1" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
                     Customer ID or Registered Email
                   </label>
-                  <input
+                  <input id="field-1"
                     type="text"
                     required
                     value={customerTarget}
@@ -234,7 +236,7 @@ export default function UnifiedLoginPage() {
                 )}
               </form>
             ) : (
-              <form onSubmit={handleCustomerVerifyOtp} className="space-y-4">
+              <form aria-describedby={errorMsg ? "login-error" : undefined} onSubmit={handleCustomerVerifyOtp} className="space-y-4">
                 <div className="text-center bg-blue-50 border border-blue-200 p-3 rounded text-xs text-blue-900">
                   {testOnly ? 'Test mode: only the registered Resend inbox can receive a code. Ask your admin to check the email linked to this account.' : 'If this account is eligible, check its registered email and spam folder for a code.'} <br />
                   <strong className="font-mono text-sm">{customerTarget}</strong>
@@ -242,10 +244,10 @@ export default function UnifiedLoginPage() {
 
 
                 <div>
-                  <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
+                  <label htmlFor="field-2" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
                     Enter 6-Digit OTP Code
                   </label>
-                  <input
+                  <input id="field-2"
                     type="text"
                     required
                     maxLength={6}
@@ -286,12 +288,12 @@ export default function UnifiedLoginPage() {
 
         {/* 2. ENGINEER TAB */}
         {activeTab === 'engineer' && (
-          <form onSubmit={handleEngineerLogin} className="space-y-4">
+          <form aria-describedby={errorMsg ? "login-error" : undefined} onSubmit={handleEngineerLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
+              <label htmlFor="field-3" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
                 Engineer Email or Mobile
               </label>
-              <input
+              <input id="field-3"
                 type="text"
                 required
                 value={engineerIdentifier}
@@ -302,10 +304,10 @@ export default function UnifiedLoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
+              <label htmlFor="field-4" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
                 Engineer Access Key / PIN
               </label>
-              <input
+              <input id="field-4"
                 type="password"
                 required
                 value={engineerPin}
@@ -325,12 +327,12 @@ export default function UnifiedLoginPage() {
 
         {/* 3. COMPANY ADMIN TAB */}
         {activeTab === 'company' && (
-          <form onSubmit={handleCompanyLogin} className="space-y-4">
+          <form aria-describedby={errorMsg ? "login-error" : undefined} onSubmit={handleCompanyLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
+              <label htmlFor="field-5" className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider">
                 Company Administrator Passkey
               </label>
-              <input
+              <input id="field-5"
                 type="password"
                 required
                 value={companyPassword}

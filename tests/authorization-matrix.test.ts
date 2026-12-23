@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { prisma } from '../src/lib/prisma';
 import { signSession, SESSION_COOKIE_NAME } from '../src/lib/auth-session';
 
+import { POST as assign } from '../src/app/api/tickets/[id]/assign/route';
+import { customerByMobile } from '../src/lib/customer-mobile';
+import { reportResolution } from '../src/lib/report-resolution';
+import { POST as challenge } from '../src/app/api/auth/otp/route';
+import { POST as reset } from '../src/app/api/engineers/reset/route';
+import { POST as upload } from '../src/app/api/uploads/route';
+import { GET as ready } from '../src/app/api/ready/route';
+import { verifySession } from '../src/lib/auth-session';
+import { recordAuditLog, verifyAuditLogChain } from '../src/lib/audit-service';
+import { verifyOtp } from '../src/lib/otp-service';
+import { randomUUID } from 'node:crypto';
 // API Handlers
 import { GET as getTickets, POST as createTicket } from '../src/app/api/tickets/route';
 import { GET as getTicketDetail } from '../src/app/api/tickets/[id]/route';
@@ -13,7 +24,7 @@ import { POST as reopenTicket } from '../src/app/api/tickets/[id]/reopen/route';
 import { GET as getSheetsSync, POST as postSheetsSync } from '../src/app/api/sheets-sync/route';
 import { GET as getEngineers } from '../src/app/api/engineers/route';
 import { GET as getCustomers, POST as createCustomer } from '../src/app/api/customers/route';
-import { generateAndSendOtp } from '../src/lib/otp-service';
+import { closureTarget, generateAndSendOtp } from '../src/lib/otp-service';
 
 describe('Resource Authorization Matrix Verification Suite', () => {
   let customerA: any;
@@ -157,6 +168,175 @@ describe('Resource Authorization Matrix Verification Suite', () => {
       },
     });
     createdTicketIds.push(sharedTicket.id);
+  });
+
+  it('restricts assignment, serializes competing changes and audits reassignment', async () => {
+    const ticket = await prisma.ticket.create({ data: {
+      customerId: customerA.id, ticketNumber: 'TKT-A-' + Date.now(), productName: 'Pump',
+      serialNumber: 'A1', problemDescription: 'Test assignment', status: 'NEW',
+    } });
+    createdTicketIds.push(ticket.id);
+    const submit = (token: string, engineerId: string, expectedEngineerId: string | null = null) =>
+      assign(makeRequest('POST', 'http://localhost/api/tickets/' + ticket.id + '/assign',
+        token, { engineerId, expectedEngineerId }), { params: Promise.resolve({ id: ticket.id }) });
+    for (const token of [tokenCustomerA, tokenEngineer1]) {
+      assert.equal((await submit(token, engineer1.id)).status, 403);
+    }
+    assert.equal((await submit(tokenCompany, 'missing')).status, 404);
+    const responses = await Promise.all([submit(tokenCompany, engineer1.id), submit(tokenCompany, engineer1.id)]);
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+    const load = () => prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id } });
+    assert.equal((await load()).status, 'ASSIGNED');
+    await prisma.ticket.update({ where: { id: ticket.id }, data: { status: 'IN_PROGRESS' } });
+    assert.equal((await submit(tokenCompany, engineer2.id, engineer1.id)).status, 200);
+    assert.equal((await load()).status, 'IN_PROGRESS');
+    assert.equal((await load()).engineerId, engineer2.id);
+    assert.equal(await prisma.auditLog.count({ where: { ticketId: ticket.id } }), 2);
+    await prisma.ticket.update({ where: { id: ticket.id }, data: { status: 'CLOSED' } });
+    assert.equal((await submit(tokenCompany, engineer1.id, engineer2.id)).status, 409);
+  });
+
+  it('matches mixed case searches within the current customer scope', async () => {
+    for (const token of [tokenCustomerA, tokenCustomerB]) {
+      const res = await getTickets(makeRequest('GET', 'http://localhost/api/tickets?query=cEnTrIFugAL', token));
+      const data = await res.json();
+      assert.equal(res.status, 200);
+      assert.equal(data.tickets.some((row: { ticketNumber: string }) =>
+        row.ticketNumber === sharedTicket.ticketNumber), token === tokenCustomerA);
+    }
+  });
+
+  it('rejects duplicate mobiles under concurrency and fails closed on ambiguous legacy phones', async () => {
+    const digits = '7' + Date.now().toString().slice(-9);
+    const register = (mobile: string, suffix: string) => createCustomer(makeRequest(
+      'POST', 'http://localhost/api/customers', tokenCompany,
+      { name: 'Test Phone', mobile, email: digits + suffix + '@example.org' }));
+    const results = await Promise.all([register(digits, 'a'), register('+91' + digits, 'b')]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    assert.ok(await customerByMobile('+91' + digits));
+    await prisma.customer.create({ data: {
+      customerCode: 'CUS-' + digits, name: 'Old phone', companyName: 'Tests',
+      mobile: '0' + digits, email: digits + 'c@example.org', address: '',
+    } });
+    assert.equal(await customerByMobile('+91' + digits), null);
+  });
+
+  it('excludes internal engineer notes from customer report queries', async () => {
+    const row = await prisma.serviceResolution.create({ data: {
+      ticketId: sharedTicket.id, diagnosis: 'diagnosis', workPerformed: 'repair', engineerNotes: 'private',
+    } });
+    for (const role of ['customer', 'company', 'engineer'] as const) {
+      const [result] = await prisma.serviceResolution.findMany({
+        where: { id: row.id }, ...reportResolution(role),
+      });
+      assert.equal(result.workPerformed, 'repair');
+      assert.equal(result.engineerNotes, role === 'customer' ? undefined : 'private');
+    }
+  });
+
+  it('serializes retry keys and rejects changed payloads', async () => {
+    const key = randomUUID();
+    function submit(productName: string) {
+      const req = makeRequest('POST', 'http://localhost/api/tickets', tokenCompany, {
+        customerId: customerA.id, productName, problemDescription: 'Pressure instability',
+      });
+      req.headers.set('Idempotency-Key', key);
+      return createTicket(req);
+    }
+    const [first, retry] = await Promise.all([submit('Pump'), submit('Pump')]);
+    assert.equal(first.status, 200);
+    assert.equal(retry.status, 200);
+    const { ticket } = await first.json();
+    createdTicketIds.push(ticket.id);
+    assert.equal((await retry.json()).ticket.id, ticket.id);
+    assert.equal((await submit('Compressor')).status, 409);
+    assert.equal(await prisma.auditLog.count({ where: { ticketId: ticket.id } }), 1);
+  });
+
+  it('keeps the global chain separate during concurrent appends', async () => {
+    await Promise.all(Array.from({ length: 4 }, (_, n) => recordAuditLog({
+      action: 'CHAIN_CHECK', actor: 'synthetic-' + n,
+    })));
+    assert.equal((await verifyAuditLogChain()).isValid, true);
+  });
+
+  it('scopes codes by ticket and cycle and preserves consumption on rollback', async () => {
+    const target = closureTarget(sharedTicket);
+    const code = (await generateAndSendOtp(target)).rawOtp!;
+    assert.ok(code);
+    assert.equal((await verifyOtp(customerA.customerCode, code)).success, false);
+    assert.equal((await verifyOtp(closureTarget({ ...sharedTicket, id: 'other' }), code)).success, false);
+    assert.equal((await verifyOtp(closureTarget({ ...sharedTicket, updatedAt: new Date(1) }), code)).success, false);
+    await assert.rejects(prisma.$transaction(async tx => {
+      assert.equal((await verifyOtp(target, code, tx)).success, true);
+      throw new Error('simulated rollback');
+    }), /simulated rollback/);
+    assert.equal((await verifyOtp(target, code)).success, true);
+  });
+
+  it('issues a closure challenge only for an authorized ticket and never as a login code', async t => {
+    const original = process.env;
+    process.env = { ...original, RESEND_DOMAIN_VERIFIED: 'false', RESEND_TEST_RECIPIENT: customerA.email,
+      RESEND_API_KEY: randomUUID() };
+    t.after(() => { process.env = original; });
+    const ticket = await prisma.ticket.create({ data: {
+      customerId: customerA.id, ticketNumber: 'TKT-OTP-' + Date.now(), productName: 'Service pump',
+      status: 'AWAITING_CUSTOMER', serialNumber: 'UI', problemDescription: 'Test closure',
+    } });
+    createdTicketIds.push(ticket.id);
+    const dispatch = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: randomUUID() }));
+    const request = (token: string) => challenge(makeRequest('POST', 'http://localhost/api/auth/otp', token,
+      { action: 'send', target: customerA.customerCode, ticketId: ticket.id }));
+    assert.equal((await request(tokenCustomerB)).status, 403);
+    assert.equal((await request(tokenEngineer1)).status, 403);
+    assert.equal(dispatch.mock.callCount(), 0);
+    assert.equal((await request(tokenCustomerA)).status, 200);
+    assert.equal(dispatch.mock.callCount(), 1);
+    assert.equal(await prisma.otpStore.count({ where: { target: closureTarget(ticket) } }), 1);
+    assert.equal(await prisma.otpStore.count({ where: { target: customerA.customerCode } }), 0);
+  });
+
+  it('enforces cumulative storage under concurrent upload requests', async t => {
+    const original = process.env;
+    process.env = { ...original, UPLOAD_QUOTA_MB: '1' };
+    t.after(() => { process.env = original; });
+    const send = () => {
+      const payload = new FormData();
+      payload.set('file', new Blob(['%PDF-', new Uint8Array(600000)], { type: 'application/pdf' }), 'test.pdf');
+      return upload(new Request('http://localhost/api/uploads', {
+        method: 'POST', headers: { cookie: SESSION_COOKIE_NAME + '=' + tokenCustomerB }, body: payload,
+      }));
+    };
+    const results = await Promise.all([send(), send()]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 413]);
+  });
+
+  it('requires confirmed administrator recovery and revokes engineer sessions', async t => {
+    const original = process.env;
+    const adminPassword = randomUUID();
+    process.env = { ...original, COMPANY_ADMIN_PASSWORD_HASH: '', COMPANY_ADMIN_PASSWORD: adminPassword };
+    t.after(() => { process.env = original; });
+    const engineer = await prisma.engineer.create({ data: {
+      name: 'Recovery', mobile: '9000000001', email: randomUUID() + '@example.org', specialization: 'Test',
+    } });
+    const token = await signSession({ role: 'engineer', id: engineer.id });
+    const submit = (auth: string, confirmed: boolean, password = adminPassword) =>
+      reset(makeRequest('POST', 'http://localhost/api/engineers/reset', auth, {
+        identityConfirmed: confirmed, engineerId: engineer.id, adminPassword: password, password: randomUUID(),
+      }));
+    assert.equal((await submit(token, true)).status, 403);
+    assert.equal((await submit(tokenCompany, false)).status, 400);
+    assert.equal((await submit(tokenCompany, true, randomUUID())).status, 403);
+    assert.ok(await verifySession(token));
+    assert.equal((await submit(tokenCompany, true)).status, 200);
+    assert.equal(await verifySession(token), null);
+    assert.equal(await prisma.auditLog.count({ where: {
+      resource: 'engineer:' + engineer.id, action: 'STAFF_ACCESS_RECOVERED',
+    } }), 1);
+  });
+
+  it('validates readiness against the migrated disposable schema', async () => {
+    assert.equal((await ready()).status, 200);
   });
 
   after(async () => {
@@ -321,6 +501,7 @@ describe('Resource Authorization Matrix Verification Suite', () => {
       const req = makeRequest('POST', `http://localhost/api/tickets/${sharedTicket.id}/start`, tokenEngineer1);
       const res = await startTicket(req, { params: Promise.resolve({ id: sharedTicket.id }) });
       assert.equal(res.status, 200);
+      assert.equal((await res.clone().json()).ticket.customer.companyName, customerA.companyName);
     });
 
     it('Unassigned Engineer: ❌ Denied (403)', async () => {
@@ -373,6 +554,7 @@ describe('Resource Authorization Matrix Verification Suite', () => {
       });
       const res = await resolveTicket(req, { params: Promise.resolve({ id: sharedTicket.id }) });
       assert.equal(res.status, 200);
+      assert.equal((await res.clone().json()).ticket.customer.companyName, customerA.companyName);
     });
   });
 
@@ -398,7 +580,8 @@ describe('Resource Authorization Matrix Verification Suite', () => {
 
     it('Ticket Owner with valid OTP: ✅ Allowed (200)', async () => {
       // Generate real OTP in database for Customer A
-      const otpGen = await generateAndSendOtp(customerA.customerCode);
+      const current = await prisma.ticket.findUniqueOrThrow({ where: { id: sharedTicket.id } });
+      const otpGen = await generateAndSendOtp(closureTarget(current));
       assert.ok(otpGen.rawOtp, 'Failed to generate test OTP');
 
       const req = makeRequest('POST', `http://localhost/api/tickets/${sharedTicket.id}/close`, tokenCustomerA, {
@@ -428,6 +611,10 @@ describe('Resource Authorization Matrix Verification Suite', () => {
       });
       const res = await reopenTicket(req, { params: Promise.resolve({ id: sharedTicket.id }) });
       assert.equal(res.status, 200);
+      const closed = await prisma.customerConfirmation.findFirstOrThrow({
+        where: { ticketId: sharedTicket.id, actionType: 'CLOSED' },
+      });
+      assert.ok(closed.tokenRevokedAt);
     });
   });
 
@@ -439,6 +626,10 @@ describe('Resource Authorization Matrix Verification Suite', () => {
       const req = makeRequest('GET', 'http://localhost/api/sheets-sync', tokenCompany);
       const res = await getSheetsSync(req);
       assert.equal(res.status, 200);
+      assert.equal((await res.json()).statusText, 'Unavailable');
+      const manual = await postSheetsSync(makeRequest('POST', 'http://localhost/api/sheets-sync',
+        tokenCompany, { ticketId: sharedTicket.id }));
+      assert.equal(manual.status, 501);
     });
 
     it('Engineer: ❌ Denied (403)', async () => {

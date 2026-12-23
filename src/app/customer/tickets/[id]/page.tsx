@@ -1,8 +1,8 @@
 'use client';
 
-import AppIcon from '@/components/AppIcon';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import AppIcon from '@/components/AppIcon';
 
 export default function CustomerTicketReviewPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
   const params = React.use(pendingParams);
@@ -17,9 +17,9 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
 
   // Close Flow State
   const [closeConfirmedCheckbox, setCloseConfirmedCheckbox] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
   const [closeOtpSent, setCloseOtpSent] = useState(false);
   const [closeOtpInput, setCloseOtpInput] = useState('');
-  const [closeDevOtp, setCloseDevOtp] = useState<string | null>(null);
   const [submittingClose, setSubmittingClose] = useState(false);
 
   // Reopen Flow State
@@ -51,26 +51,31 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
       alert('Please check the confirmation checkbox first.');
       return;
     }
+    if (sendingOtp) return;
+    setSendingOtp(true);
     try {
       const res = await fetch('/api/auth/otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'send', target: ticket.customer.customerCode }),
+        body: JSON.stringify({ action: 'send', ticketId: id, target: ticket.customer.customerCode }),
       });
       const data = await res.json();
       if (data.success) {
-        setCloseDevOtp(data.devOtp || null);
         setCloseOtpSent(true);
+      } else {
+        alert(data.message || "Unable to request verification code.");
       }
     } catch (err) {
       console.error(err);
       alert('Error sending OTP');
+    } finally {
+      setSendingOtp(false);
     }
   };
 
   const handleConfirmCloseTicket = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!closeOtpInput.trim()) return;
+    if (!closeConfirmedCheckbox || !closeOtpInput.trim() || submittingClose) return;
     setSubmittingClose(true);
     try {
       const res = await fetch(`/api/tickets/${id}/close`, {
@@ -169,7 +174,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
                 CLOSED — CUSTOMER CONFIRMED
               </span>
               <Link
-                href={`/service-closure-report/${ticket.id}`}
+                href={`/service-closure-report/${ticket.ticketNumber}`}
                 target="_blank"
                 className="btn-primary text-xs"
               >
@@ -262,14 +267,6 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
               </div>
             )}
 
-            {latestRes.engineerNotes && (
-              <div>
-                <span className="text-xs font-semibold text-text-secondary uppercase block mb-1">Engineer Notes</span>
-                <div className="italic text-text-secondary bg-slate-50 p-2.5 rounded border border-border-subtle">
-                  &ldquo;{latestRes.engineerNotes}&rdquo;
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -319,7 +316,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
               CLOSED — CUSTOMER CONFIRMED
             </h3>
             <Link
-              href={`/service-closure-report/${ticket.id}`}
+              href={`/service-closure-report/${ticket.ticketNumber}`}
               target="_blank"
               className="btn-primary text-xs"
             >
@@ -355,7 +352,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
                 CONFIRM SERVICE COMPLETION
               </h3>
               <button onClick={() => setShowCloseModal(false)} className="text-slate-400 hover:text-slate-600">
-                <AppIcon name="close" className="text-xl" />
+                <AppIcon name="close" />
               </button>
             </div>
 
@@ -381,23 +378,18 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
             {!closeOtpSent ? (
               <button
                 type="button"
-                disabled={!closeConfirmedCheckbox}
+                disabled={!closeConfirmedCheckbox || sendingOtp}
                 onClick={handleSendCloseOtp}
                 className="btn-primary w-full py-2.5 disabled:opacity-50"
               >
-                Send Verification OTP Code
+                {sendingOtp ? 'Sending...' : 'Send Verification OTP Code'}
               </button>
             ) : (
               <form onSubmit={handleConfirmCloseTicket} className="space-y-4 pt-2 border-t border-border-subtle">
                 <div className="bg-blue-50 border border-blue-200 p-2.5 rounded text-center text-xs text-blue-900">
-                  Verification OTP sent to your Customer ID <strong className="font-mono">{ticket.customer.customerCode}</strong>
+                  Check the registered inbox for Customer ID <strong className="font-mono">{ticket.customer.customerCode}</strong>
                 </div>
 
-                {closeDevOtp && (
-                  <div className="p-2 bg-amber-50 border border-amber-300 rounded text-center text-xs text-amber-900">
-                    🔑 Active Demo OTP: <strong className="font-mono font-bold text-sm bg-white px-2 py-0.5 rounded border">{closeDevOtp}</strong>
-                  </div>
-                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-text-secondary mb-1 uppercase tracking-wider text-center">
@@ -409,7 +401,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
                     maxLength={6}
                     value={closeOtpInput}
                     onChange={(e) => setCloseOtpInput(e.target.value)}
-                    placeholder="123456"
+                    placeholder="••••••"
                     className="w-full text-center tracking-widest text-xl font-mono p-2 border border-border-subtle rounded focus:outline-none focus:border-primary-container font-bold"
                   />
                 </div>
@@ -418,7 +410,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
                   <button type="button" onClick={() => setShowCloseModal(false)} className="btn-secondary">
                     Cancel
                   </button>
-                  <button type="submit" disabled={submittingClose} className="btn-primary">
+                  <button type="submit" disabled={submittingClose || !closeConfirmedCheckbox} className="btn-primary">
                     {submittingClose ? 'Confirming Closure...' : 'Confirm & Close Ticket'}
                   </button>
                 </div>
@@ -438,7 +430,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
                 REOPEN SERVICE TICKET
               </h3>
               <button onClick={() => setShowReopenModal(false)} className="text-slate-400 hover:text-slate-600">
-                <AppIcon name="close" className="text-xl" />
+                <AppIcon name="close" />
               </button>
             </div>
 
