@@ -1,3 +1,4 @@
+import { notifyFranchisee } from '@/lib/email-service';
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { ticketSearch } from '@/lib/ticket-search';
@@ -183,24 +184,6 @@ export async function POST(request: Request) {
     const effectiveEngineerId = session.role === 'company' && engineerId ? engineerId : null;
     const effectiveVisitDate = session.role === 'company' && visitDate ? visitDate : null;
 
-    // Verify customer exists
-    const customer = await prisma.customer.findUnique({
-      where: { id: effectiveCustomerId },
-    });
-
-    if (!customer) {
-      throw new HttpError(404, 'Specified customer does not exist.');
-    }
-
-    if (effectiveEngineerId) {
-      const engineer = await prisma.engineer.findUnique({
-        where: { id: effectiveEngineerId },
-      });
-      if (!engineer) {
-        throw new HttpError(404, 'Specified engineer does not exist.');
-      }
-    }
-
     const initialStatus = effectiveEngineerId ? 'ASSIGNED' : 'NEW';
 
     const key = request.headers.get('Idempotency-Key');
@@ -210,7 +193,7 @@ export async function POST(request: Request) {
     const reason = requestId ? 'Initial ticket filing ' + digest(parseResult.data) : 'Initial ticket filing';
 
     // Atomic transaction: Sequence allocation + Ticket Creation + Tamper-Aware Audit Log(s)
-    const ticket = await prisma.$transaction(async (tx) => {
+    const { ticket, recipient } = await prisma.$transaction(async (tx) => {
       if (requestId) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${requestId}))`;
         const previous = await tx.ticket.findUnique({
@@ -223,7 +206,22 @@ export async function POST(request: Request) {
           if (!original || previous.customerId !== effectiveCustomerId) {
             throw new HttpError(409, 'Request key already used for different details.');
           }
-          return previous;
+          return { ticket: previous, recipient: undefined };
+        }
+      }
+      await tx.$executeRaw`SELECT id FROM "Customer" WHERE id = ${effectiveCustomerId} FOR SHARE`;
+      const customer = await tx.customer.findUnique({
+        where: { id: effectiveCustomerId },
+        select: { franchiseeCode: true, franchisee: { select: { email: true } } },
+      });
+      if (!customer) throw new HttpError(404, 'Specified customer does not exist.');
+      if (effectiveEngineerId) {
+        const engineer = await tx.engineer.findUnique({
+          where: { id: effectiveEngineerId }, select: { franchiseeCode: true },
+        });
+        if (!engineer) throw new HttpError(404, 'Specified engineer does not exist.');
+        if (!customer.franchiseeCode || customer.franchiseeCode !== engineer.franchiseeCode) {
+          throw new HttpError(400, 'Choose an engineer from the customer’s franchisee.');
         }
       }
       const ticketNumber = await generateTicketId(tx);
@@ -279,8 +277,10 @@ export async function POST(request: Request) {
         );
       }
 
-      return created;
+      return { ticket: created, recipient: customer.franchisee?.email ?? null };
     });
+
+    const notification = recipient === undefined ? undefined : await notifyFranchisee(ticket, recipient);
 
     // Structured server log for business event
     logger.event('ticket_created', {
@@ -293,6 +293,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      ...(session.role === 'company' && { notification }),
       ticket: serializeTicketByRole(ticket, session.role),
     });
   } catch (error: any) {

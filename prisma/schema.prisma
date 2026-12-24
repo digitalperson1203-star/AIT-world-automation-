@@ -28,10 +28,27 @@ model Customer {
   @@index([createdAt])
 }
 
+model EmailPreset {
+  id        String @id @default(cuid())
+  name      String @unique
+  kind      String
+  subject   String
+  body      String
+  updatedAt DateTime @updatedAt
+}
+
+model EmailTemplate {
+  kind      String @id
+  subject   String
+  body      String
+  updatedAt DateTime @updatedAt
+}
+
 model Franchisee {
   code      String @id
   city      String
   name      String?
+  email     String?
   customers Customer[]
   engineers Engineer[]
 }

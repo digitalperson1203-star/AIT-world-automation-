@@ -79,6 +79,9 @@ export default function Header({ role, admin }: { role: SessionData['role']; adm
                     : 'text-sm py-1 font-medium text-text-secondary hover:text-primary'}>
                   Downloads
                 </Link>}
+                {admin && <Link href="/company/email-templates" className={pathname === '/company/email-templates'
+                  ? 'text-sm py-1 font-semibold border-b-2 border-primary-container text-primary-container'
+                  : 'text-sm py-1 font-medium text-text-secondary hover:text-primary'}>Email Templates</Link>}
               </>
             )}
 

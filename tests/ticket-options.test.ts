@@ -36,5 +36,5 @@ test('ticket options are private, company-only and independent of ticket history
   const result = await request('company');
   assert.equal(result.status, 200);
   assert.match(result.headers.get('cache-control') || '', /no-store/);
-  assert.deepEqual(fields, [['companyName', 'customerCode', 'id', 'name'], ['id', 'name', 'specialization']]);
+  assert.deepEqual(fields, [['companyName', 'customerCode', 'franchiseeCode', 'id', 'name'], ['franchiseeCode', 'id', 'name', 'specialization']]);
 });

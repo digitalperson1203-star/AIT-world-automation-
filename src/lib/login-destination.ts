@@ -11,6 +11,6 @@ export function loginDestination(role: Role, search: string) {
   const route = url.pathname.replace(/\/$/, '');
   const common = /^\/service-closure-report\/[a-z0-9_-]+$/i.test(route);
   const allowed = route === home || new RegExp('^/' + role + '/tickets/[a-zA-Z0-9_-]+$').test(route)
-    || (role === 'company' && /^\/company\/(tickets|engineers|customers(\/[a-zA-Z0-9_-]+)?)$/.test(route));
+    || (role === 'company' && /^\/company\/(tickets|engineers|email-templates|customers(\/[a-zA-Z0-9_-]+)?)$/.test(route));
   return common || allowed ? url.pathname + url.search + url.hash : home;
 }

@@ -1,4 +1,5 @@
 import { generateAndSendOtp as generateOtpInDb } from './otp-service';
+import { defaults, emailHeaderBackground, otpWarning, substitute, type Kind } from './email-templates';
 import { prisma } from './prisma';
 import { logger } from './logger';
 
@@ -19,6 +20,52 @@ function stripHeaderNewlines(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim();
 }
 
+
+async function render(kind: Kind, values: Record<string, string> = {}, otp?: string) {
+  const template = await prisma.emailTemplate.findUnique({ where: { kind } }) ?? defaults[kind];
+  const body = escapeHtml(substitute(template.body, values)).replace(/\r?\n/g, '<br>');
+  return {
+    subject: stripHeaderNewlines(substitute(template.subject, values)),
+    html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #dee2e6">
+      <div style="background-color:${emailHeaderBackground};color:white;padding:16px;font-weight:bold">AIT WORLD AUTOMATION</div>
+      <div style="padding:20px;line-height:1.6;color:#191c1d">${body}
+      ${otp ? '<p style="font-size:32px;font-weight:bold;letter-spacing:5px;color:#a61f1a">' + escapeHtml(otp) + '</p><p>' + otpWarning + '</p>' : ''}
+      </div></div>`,
+  };
+}
+
+type TicketMessage = {
+  id: string; ticketNumber: string; productName: string; serialNumber: string; priority: string;
+  customer: { name: string; customerCode: string; companyName: string };
+  engineer?: { name: string } | null;
+};
+
+function ticketFields(ticket: TicketMessage) {
+  return { ticketNumber: ticket.ticketNumber, product: ticket.productName, serialNumber: ticket.serialNumber,
+    priority: ticket.priority, customerName: ticket.customer.name, customerCode: ticket.customer.customerCode,
+    franchiseeName: ticket.customer.companyName, engineer: ticket.engineer?.name ?? 'Unassigned' };
+}
+
+export async function notifyFranchisee(ticket: TicketMessage, email: string | null) {
+  if (!email) return 'No franchisee email on file.';
+  const config = getEmailConfig();
+  if (!canDeliver(config, email)) return 'Email delivery is not enabled for this franchisee.';
+  try {
+    const message = await render('franchisee', ticketFields(ticket));
+    const res = await fetch('https://api.resend.com/emails', {
+      signal: AbortSignal.timeout(10000), method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.apiKey,
+        'Idempotency-Key': 'franchisee-ticket-' + ticket.id },
+      body: JSON.stringify({ from: 'AIT WORLD AUTOMATION <' + config.fromAddress + '>',
+        to: [stripHeaderNewlines(email)], ...message }),
+    });
+    if (res.ok) return 'Franchisee email accepted for delivery.';
+    logger.warn('Franchisee email rejected', { status: res.status, ticketId: ticket.id });
+  } catch {
+    logger.warn('Franchisee notification failed', { ticketId: ticket.id });
+  }
+  return 'Franchisee email failed. The ticket was saved.';
+}
 
 /**
  * Sends a real 6-digit OTP email to the registered customer contact address
@@ -51,26 +98,7 @@ export async function sendCustomerOtpEmail(
       body: JSON.stringify({
         from: `AIT WORLD AUTOMATION <${config.fromAddress}>`,
         to: [stripHeaderNewlines(recipientEmail)],
-        subject: 'AIT WORLD AUTOMATION - One-Time Verification Code (OTP)',
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #DEE2E6; border-radius: 8px;">
-            <div style="background-color: #830006; color: #ffffff; padding: 15px; text-align: center;">
-              <div style="font-weight: 800; font-size: 20px; letter-spacing: 0.5px;">AIT WORLD AUTOMATION</div>
-              <div style="font-size: 12px; font-weight: normal; margin-top: 2px; color: #ffbab1;">customer service portal</div>
-            </div>
-            <div style="padding: 20px; color: #191C1D;">
-              <h2>Service Ticket Verification Code</h2>
-              <p>You have requested access to review or confirm your service ticket.</p>
-              <div style="background-color: #F8F9FA; border: 1px solid #DEE2E6; padding: 15px; text-align: center; margin: 20px 0;">
-                <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #A61F1A;">${escapeHtml(rawOtp)}</span>
-              </div>
-              <p style="font-size: 13px; color: #5B5F63;">This code is valid for 5 minutes. Do not share this code with anyone.</p>
-            </div>
-            <div style="border-top: 1px solid #DEE2E6; padding-top: 10px; font-size: 11px; color: #5B5F63; text-align: center;">
-              AIT WORLD AUTOMATION • Customer Service Portal • Website: https://aitworld.co.in/
-            </div>
-          </div>
-        `,
+        ...await render('otp', {}, rawOtp),
       }),
     });
 
@@ -124,27 +152,7 @@ export async function sendTicketCreatedNotification(ticketId: string): Promise<{
       body: JSON.stringify({
         from: `AIT WORLD AUTOMATION <${config.fromAddress}>`,
         to: [stripHeaderNewlines(ticket.customer.email)],
-        subject: stripHeaderNewlines(`[AIT WORLD AUTOMATION] Ticket Created: ${ticket.ticketNumber} - ${ticket.productName}`),
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #DEE2E6; border-radius: 8px;">
-            <div style="background-color: #830006; color: #ffffff; padding: 15px; text-align: center;">
-              <div style="font-weight: 800; font-size: 20px; letter-spacing: 0.5px;">AIT WORLD AUTOMATION</div>
-              <div style="font-size: 12px; font-weight: normal; margin-top: 2px; color: #ffbab1;">customer service portal</div>
-            </div>
-            <div style="padding: 20px; color: #191C1D;">
-              <h2>Service Ticket Created</h2>
-              <p>Dear ${escapeHtml(ticket.customer.name)},</p>
-              <p>A new service ticket has been created for your equipment:</p>
-              <ul>
-                <li><strong>Ticket ID:</strong> ${escapeHtml(ticket.ticketNumber)}</li>
-                <li><strong>Product:</strong> ${escapeHtml(ticket.productName)}</li>
-                <li><strong>Serial Number:</strong> ${escapeHtml(ticket.serialNumber)}</li>
-                <li><strong>Priority:</strong> ${escapeHtml(ticket.priority)}</li>
-              </ul>
-              <p>You can track this ticket in real-time on your customer portal.</p>
-            </div>
-          </div>
-        `,
+        ...await render('customer', ticketFields(ticket)),
       }),
     });
 

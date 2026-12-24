@@ -212,8 +212,9 @@ describe('Resource Authorization Matrix Verification Suite', () => {
   it('allocates unique franchisee codes and links the selected franchisee to a customer', async () => {
     const url = 'http://localhost/api/franchisees';
     const old = await prisma.franchisee.create({ data: { city: 'Legacy', code: 'L-' + randomUUID() } });
-    const add = (name: string) => addFranchisee(makeRequest('POST', url, tokenCompany, { city: 'Surat', name }));
-    const results = await Promise.all([add('ABC Surat'), add('XYZ Surat')]);
+    const add = (name: string, email: string) => addFranchisee(makeRequest('POST', url, tokenCompany, { city: 'Surat', name, email }));
+    assert.equal((await add('Invalid', 'bad-email')).status, 400);
+    const results = await Promise.all([add('ABC Surat', ' Office@Example.org '), add('XYZ Surat', '')]);
     assert.deepEqual(results.map(r => r.status), [201, 201]);
     const [one, two] = await Promise.all(results.map(async r => (await r.json()).franchisee));
     for (const row of [one, two]) assert.match(row.code, /^[1-9][0-9]{5}$/);
@@ -232,6 +233,8 @@ describe('Resource Authorization Matrix Verification Suite', () => {
     assert.equal(customer.companyName, 'ABC Surat');
     const saved = await prisma.customer.findUniqueOrThrow({ where: { id: customer.id }, include: { franchisee: true } });
     assert.equal(saved.franchisee?.code, one.code);
+    assert.equal(saved.franchisee?.email, 'office@example.org');
+    assert.equal((await prisma.franchisee.findUniqueOrThrow({ where: { code: two.code } })).email, null);
     const patch = (changes: object, token = tokenCompany, origin = 'http://localhost') => {
       const req = makeRequest('POST', 'http://localhost/api/customers/' + saved.id, token,
         { updatedAt: saved.updatedAt.toISOString(), ...changes });

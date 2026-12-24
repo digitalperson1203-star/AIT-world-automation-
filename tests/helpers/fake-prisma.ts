@@ -346,6 +346,7 @@ function makeModel(
 }
 
 export const fakePrisma: any = {
+  emailTemplate: { findUnique: async () => null },
   customer: makeModel('customer', ['id', 'customerCode', 'email']),
   engineer: makeModel('engineer', ['id', 'email']),
   ticket: makeModel('ticket', ['id', 'ticketNumber']),

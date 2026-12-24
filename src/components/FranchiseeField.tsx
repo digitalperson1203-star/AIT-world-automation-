@@ -105,6 +105,10 @@ export function AddFranchisee({ onSaved, onClose }: { onSaved: (item: Franchisee
       <label className="block text-xs font-semibold">City *
         <input required name="city" maxLength={100} className="mt-1 block w-full rounded border border-border-subtle p-2 text-sm font-normal" />
       </label>
+      <label className="block text-xs font-semibold">Franchisee Email (optional)
+        <input type="email" name="email" maxLength={100} placeholder="e.g. office@example.com"
+          className="mt-1 block w-full rounded border border-border-subtle p-2 text-sm font-normal" />
+      </label>
       <p className="text-sm text-text-secondary">A random six-digit franchisee code will be generated when you save.</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-3">

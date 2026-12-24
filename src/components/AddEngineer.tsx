@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import FranchiseeField, { AddFranchisee, franchiseeLabel } from './FranchiseeField';
 import AppIcon from './AppIcon';
 
-type Engineer = { id: string; name: string; specialization: string };
+type Engineer = { franchiseeCode: string; id: string; name: string; specialization: string };
 const fields = [
   ['name', 'Full name', 'text', 2, 100],
   ['specialization', 'Technical specialization', 'text', 2, 120],
@@ -15,7 +15,7 @@ const fields = [
   ['password', 'Engineer access key (at least 12 characters)', 'password', 12, 128],
 ] as const;
 
-export default function AddEngineer({ onCreated }: { onCreated?: (engineer: Engineer) => void }) {
+export default function AddEngineer({ onCreated, initialCode }: { initialCode?: string; onCreated?: (engineer: Engineer) => void }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -29,7 +29,8 @@ export default function AddEngineer({ onCreated }: { onCreated?: (engineer: Engi
     event.preventDefault();
     event.stopPropagation();
     if (saving) return;
-    const body = JSON.stringify(Object.fromEntries(new FormData(event.currentTarget)));
+    const form = new FormData(event.currentTarget);
+    const body = JSON.stringify(Object.fromEntries(form));
     setSaving(true);
     setError('');
     try {
@@ -41,7 +42,7 @@ export default function AddEngineer({ onCreated }: { onCreated?: (engineer: Engi
         setError(data.message || 'Could not add engineer.');
         return;
       }
-      if (onCreated) onCreated(data.engineer);
+      if (onCreated) onCreated({ ...data.engineer, franchiseeCode: String(form.get('franchiseeCode')) });
       else router.refresh();
       setNotice(data.engineer.name + ' added.');
       dialog.current?.close();
@@ -78,7 +79,7 @@ export default function AddEngineer({ onCreated }: { onCreated?: (engineer: Engi
             <button type="button" disabled={saving} aria-label="Close" onClick={() => dialog.current?.close()}><AppIcon name="close" /></button>
           </div>
           <p className="text-sm text-text-secondary">This creates an engineer login. Share the access key privately with the engineer.</p>
-          <FranchiseeField disabled={saving} />
+          <FranchiseeField disabled={saving} initialCode={initialCode} />
           {fields.map(([name, label, type, min, max]) => (
             <label key={name} className="block text-xs font-semibold">{label}
               <input required name={name} type={type} minLength={min} maxLength={max}

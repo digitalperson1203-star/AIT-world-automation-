@@ -7,6 +7,7 @@ import AppIcon from '@/components/AppIcon';
 import AddEngineer from '@/components/AddEngineer';
 
 interface Customer {
+  franchiseeCode: string | null;
   id: string;
   customerCode: string;
   name: string;
@@ -14,6 +15,7 @@ interface Customer {
 }
 
 interface Engineer {
+  franchiseeCode: string | null;
   id: string;
   name: string;
   specialization: string;
@@ -28,7 +30,6 @@ function CreateTicketForm() {
 
   const [showSearch, setShowSearch] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
-  const [engineerSearch, setEngineerSearch] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [engineers, setEngineers] = useState<Engineer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +46,7 @@ function CreateTicketForm() {
   const [submitting, setSubmitting] = useState(false);
 
   const [createdTicket, setCreatedTicket] = useState<any>(null);
+  const [franchiseNotice, setFranchiseNotice] = useState('');
   const [notifSending, setNotifSending] = useState(false);
   const [notifResult, setNotifResult] = useState<{ success: boolean; message: string } | null>(null);
 
@@ -75,19 +77,22 @@ function CreateTicketForm() {
     const { signal } = controller;
     async function loadData() {
       try {
-        const params = new URLSearchParams({ customer: customerSearch, engineer: engineerSearch });
-        if (preselectedCustomerId) params.set('customerId', preselectedCustomerId);
-        const res = await fetch('/api/tickets/options?' + params, { signal });
-        const data = await res.json();
-        if (!res.ok || !data.success) throw new Error();
-        if (signal.aborted) return;
-        const options: Customer[] = data.customers;
-        setCustomers(old => [...old.filter(c => c.id === selectedCustomerId && !options.some(o => o.id === c.id)), ...options]);
-        setEngineers(old => [...old.filter(e => e.id === engineerId && !data.engineers.some((o: Engineer) => o.id === e.id)), ...data.engineers]);
-        const found = options.find(c => c.id === preselectedCustomerId);
-        if (loading && !selectedCustomerId && found) {
-          setSelectedCustomerId(found.id);
+        const options = new Map<string, Customer>();
+        const staff = new Map<string, Engineer>();
+        for (let page = 0; ; page++) {
+          const res = await fetch('/api/tickets/options?page=' + page, { signal });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error();
+          if (signal.aborted) return;
+          for (const customer of data.customers) options.set(customer.id, customer);
+          for (const engineer of data.engineers) staff.set(engineer.id, engineer);
+          if (!data.hasMore) break;
         }
+        const collator = new Intl.Collator('en-IN', { sensitivity: 'base', numeric: true });
+        setCustomers([...options.values()].sort((a, b) =>
+          collator.compare(a.name.trim(), b.name.trim()) || collator.compare(a.customerCode, b.customerCode)));
+        setEngineers([...staff.values()]);
+        setSelectedCustomerId(preselectedCustomerId && options.has(preselectedCustomerId) ? preselectedCustomerId : '');
         setLoadError('');
       } catch {
         if (!signal.aborted) setLoadError('Could not load customers or engineers.');
@@ -95,9 +100,15 @@ function CreateTicketForm() {
         if (!signal.aborted) setLoading(false);
       }
     }
-    const timer = setTimeout(loadData, loading ? 0 : 250);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [preselectedCustomerId, retry, customerSearch, engineerSearch, selectedCustomerId, engineerId, loading]);
+    void loadData();
+    return () => controller.abort();
+  }, [preselectedCustomerId, retry]);
+
+  const branch = selectedCustomer?.franchiseeCode;
+  const eligible = engineers.filter(e => branch && e.franchiseeCode === branch);
+  const search = customerSearch.trim().toLowerCase();
+  const visibleCustomers = customers.filter(c => !search || c.id === selectedCustomerId ||
+    [c.name, c.companyName, c.customerCode].some(value => value.toLowerCase().includes(search)));
 
   const submission = useRef<{ body: string; key: string } | null>(null);
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,6 +132,7 @@ function CreateTicketForm() {
       const data = await res.json();
       if (res.ok && data.success && data.ticket) {
         submission.current = null;
+        setFranchiseNotice(data.notification || '');
         setCreatedTicket(data.ticket);
       } else {
         setFormError(data.message || 'Failed to create ticket.');
@@ -159,6 +171,7 @@ function CreateTicketForm() {
             </div>
           </div>
 
+          {franchiseNotice && <p role="status" className="text-sm">{franchiseNotice}</p>}
           {notifResult && (
             <div
               className={`p-3 rounded text-xs font-medium text-left ${
@@ -222,13 +235,13 @@ function CreateTicketForm() {
             <select id="field-1"
               required
               value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value)}
+              onChange={e => { setSelectedCustomerId(e.target.value); setEngineerId(''); }}
               className="w-full p-2.5 border border-border-subtle rounded text-sm bg-white font-medium"
             >
               <option value="">-- Select Existing Customer --</option>
-              {customers.map((c) => (
+              {visibleCustomers.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} - {c.companyName} ({c.customerCode})
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -307,30 +320,31 @@ function CreateTicketForm() {
               </select>
             </div>
             <div>
-              <label className="block mb-3 text-xs font-semibold">Find engineer
-                <input type="search" className="mt-1 block w-full rounded border p-2 text-sm" value={engineerSearch}
-                  placeholder="Name, specialization or franchisee code" onChange={e => setEngineerSearch(e.target.value)} />
-              </label>
               <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                 <label htmlFor="assign-engineer" className="text-xs font-semibold text-text-secondary">Assign Engineer</label>
-                <AddEngineer onCreated={engineer => {
+                <AddEngineer initialCode={branch ?? undefined} onCreated={engineer => {
                   setEngineers(list => [...list, engineer].sort((a, b) => a.name.localeCompare(b.name)));
-                  setEngineerId(engineer.id);
+                  setEngineerId(branch && engineer.franchiseeCode === branch ? engineer.id : '');
                 }} />
               </div>
               <select
                 id="assign-engineer"
+                disabled={!eligible.length}
                 value={engineerId}
                 onChange={(e) => setEngineerId(e.target.value)}
                 className="w-full p-2 border border-border-subtle rounded text-sm bg-white"
               >
                 <option value="">-- Unassigned --</option>
-                {engineers.map((eng) => (
+                {eligible.map((eng) => (
                   <option key={eng.id} value={eng.id}>
                     {eng.name} ({eng.specialization})
                   </option>
                 ))}
               </select>
+              {!eligible.length && <p className="mt-1 text-xs text-text-secondary">
+                {!selectedCustomer ? 'Select a customer to see eligible engineers.' : !branch
+                  ? 'Link this customer to a franchisee to assign an engineer.' : 'No engineers registered for this franchisee.'}
+              </p>}
             </div>
             <div>
               <label htmlFor="field-7" className="block text-xs font-semibold text-text-secondary mb-1">Scheduled Visit Date</label>
