@@ -55,7 +55,6 @@ export default function CustomerManagementPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-subtle pb-4">
         <div>
           <h1 className="text-2xl font-bold text-text-primary tracking-tight">Customer Management</h1>
-          <p className="text-sm text-text-secondary">Search permanent Customer IDs and view complete service histories</p>
         </div>
         <Link href="/company/customers/create" className="btn-primary">
           <AppIcon name="person_add" className="text-base" />
@@ -71,7 +70,7 @@ export default function CustomerManagementPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => { setLoading(true); setPage(1); setSearchQuery(e.target.value); }}
-            placeholder="Search by Customer ID (e.g. CUS-000124), Franchisee Name, Mobile, Email, or Ticket ID..."
+            aria-label="Search customers" placeholder="Search by name, ID, mobile or email"
             className="w-full pl-10 pr-4 py-2 border border-border-subtle rounded-md text-sm focus:outline-none focus:border-primary-container"
           />
         </div>
@@ -80,14 +79,14 @@ export default function CustomerManagementPage() {
       {/* Customers Table */}
       <div className="card-container p-0 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-text-primary">
+          <table className="record-table customer-table w-full text-left text-sm text-text-primary">
             <thead className="bg-slate-100 text-xs font-bold uppercase text-text-secondary border-b border-border-subtle">
               <tr>
-                <th className="py-3 px-4">Permanent Customer ID</th>
+                <th className="py-3 px-4">Customer ID</th>
                 <th className="py-3 px-4">Franchisee Name</th>
                 <th className="py-3 px-4">Contact Person</th>
                 <th className="py-3 px-4">Mobile &amp; Email</th>
-                <th className="py-3 px-4">Total Tickets</th>
+                <th className="py-3 px-4">Recent tickets</th>
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
@@ -105,7 +104,7 @@ export default function CustomerManagementPage() {
               ) : customers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-8 text-slate-500 text-sm">
-                    No customers found matching &quot;{searchQuery}&quot;.
+                    {searchQuery ? 'No customers match this search.' : 'No customers yet.'}
                   </td>
                 </tr>
               ) : (
@@ -131,7 +130,7 @@ export default function CustomerManagementPage() {
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-800">
-                        {c.tickets ? c.tickets.length : 0} Tickets
+                        {c.tickets?.length === 5 ? '5+' : c.tickets?.length ?? 0} tickets
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right space-x-2">

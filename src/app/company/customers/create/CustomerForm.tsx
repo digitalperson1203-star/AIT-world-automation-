@@ -58,7 +58,7 @@ export default function CustomerForm({ cancelHref }: { cancelHref: string }) {
   };
 
   return (
-    <div className="card-container mx-auto max-w-xl min-w-0 break-words bg-white">
+    <div className="card-container p-0 mx-auto max-w-xl min-w-0 break-words bg-white">
     {createdCustomer ? (
       /* Success Screen */
       <div className="p-4 sm:p-6 space-y-4">

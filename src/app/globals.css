@@ -23,6 +23,47 @@ body {
     @apply bg-white hover:bg-surface-container-low text-text-primary border border-border-subtle font-medium px-4 py-2 rounded-md transition-colors flex items-center justify-center gap-2 text-sm;
   }
   .card-container {
-    @apply bg-white border border-border-subtle rounded-lg p-6 shadow-none;
+    @apply bg-white border border-border-subtle rounded-lg p-4 sm:p-6 shadow-none;
   }
+}
+
+main { overflow-wrap: anywhere; }
+main :where(input, select, textarea, fieldset, .flex > *) { min-width: 0; }
+main :where(input, select, textarea) { max-width: 100%; }
+:focus-visible { outline: 2px solid #a61f1a; outline-offset: 3px; }
+.record-table td { padding: .8rem 1rem; }
+.record-table th { font-weight: 600; text-transform: none; }
+@media screen and (min-width: 1024px) {
+  .ticket-table td:is(:first-child, :nth-child(5), :last-child) { white-space: nowrap; }
+  .customer-table td:nth-child(4) { max-width: 20rem; }
+}
+@media screen and (max-width: 1023px) {
+  .record-table, .record-table tbody { display: block; min-width: 0; }
+  .record-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .record-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .35rem .6rem;
+    padding: 1rem;
+    align-items: center;
+  }
+  .record-table td { grid-column: 1 / -1; padding: 0; min-width: 0; }
+  .record-table td:first-child:not([colspan]) { grid-column: 1; grid-row: 1; }
+  .record-table td[colspan] { padding-block: 1rem; }
+  .ticket-table td:nth-child(5), .customer-table td:last-child:not([colspan]) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .ticket-table td:is(:nth-child(2), :nth-child(3)) div { margin-top: .125rem; }
+  .customer-table td:last-child a { display: inline-block; padding-block: .6rem; }
+  .ticket-table td:nth-child(4), .ticket-table td:last-child { font-size: .8rem; }
+  .ticket-table td:last-child::before { content: 'Created · '; }
+}
+@media screen and (max-width: 639px) {
+  main input:not([type=checkbox], [type=radio]), main textarea, main select { font-size: 1rem; }
+  main .btn-primary, main .btn-secondary { min-height: 44px; }
+  main .flex.justify-between:not(.flex-col) { flex-wrap: wrap; row-gap: .5rem; }
+  main h1.flex { flex-wrap: wrap; }
+  main input[type=date] { width: 100%; }
 }

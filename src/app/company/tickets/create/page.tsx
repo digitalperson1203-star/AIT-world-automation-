@@ -208,7 +208,6 @@ function CreateTicketForm() {
             <span>Create</span>
           </div>
           <h1 className="text-2xl font-bold text-text-primary tracking-tight">Create Service Ticket</h1>
-          <p className="text-sm text-text-secondary">Dispatch service request and assign engineering team</p>
         </div>
       </div>
 

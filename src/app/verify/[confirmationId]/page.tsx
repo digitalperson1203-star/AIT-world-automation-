@@ -92,17 +92,17 @@ export default async function VerificationPage({ params: pendingParams }: { para
               </div>
 
               <div className="border border-border-subtle rounded-md divide-y divide-border-subtle text-sm opacity-75">
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Ticket Number</span>
                   <span className="font-bold text-text-primary">{confirmation.ticket.ticketNumber}</span>
                 </div>
-                <div className="p-3 flex justify-between items-center">
+                <div className="p-3 flex flex-wrap gap-2 justify-between items-center">
                   <span className="text-text-secondary font-medium">Verification Status</span>
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-800">
                     REVOKED / INVALIDATED
                   </span>
                 </div>
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Confirmation Code</span>
                   <span className="font-mono text-xs text-slate-800 line-through">{confirmation.confirmationCode}</span>
                 </div>
@@ -117,31 +117,31 @@ export default async function VerificationPage({ params: pendingParams }: { para
               </div>
 
               <div className="border border-border-subtle rounded-md divide-y divide-border-subtle text-sm">
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Ticket Number</span>
                   <span className="font-bold text-text-primary">{confirmation.ticket.ticketNumber}</span>
                 </div>
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Product</span>
                   <span className="font-medium text-text-primary">{confirmation.ticket.productName}</span>
                 </div>
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Serial Number</span>
                   <span className="font-mono text-slate-800">{confirmation.ticket.serialNumber}</span>
                 </div>
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Engineer</span>
                   <span className="font-medium text-text-primary">
                     {confirmation.ticket.engineer ? confirmation.ticket.engineer.name : 'AIT Service Team'}
                   </span>
                 </div>
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Completion Date</span>
                   <span className="font-medium text-text-primary">
                     {new Date(confirmation.confirmedAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
                   </span>
                 </div>
-                <div className="p-3 flex justify-between items-center">
+                <div className="p-3 flex flex-wrap gap-2 justify-between items-center">
                   <span className="text-text-secondary font-medium">Verification Status</span>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${
                     confirmation.actionType === 'CLOSED'
@@ -151,7 +151,7 @@ export default async function VerificationPage({ params: pendingParams }: { para
                     {confirmation.actionType === 'CLOSED' ? 'CLOSED — CUSTOMER CONFIRMED' : 'REOPENED'}
                   </span>
                 </div>
-                <div className="p-3 flex justify-between">
+                <div className="p-3 flex flex-wrap gap-2 justify-between">
                   <span className="text-text-secondary font-medium">Confirmation Code</span>
                   <span className="font-mono text-xs text-slate-800 font-bold">{confirmation.confirmationCode}</span>
                 </div>

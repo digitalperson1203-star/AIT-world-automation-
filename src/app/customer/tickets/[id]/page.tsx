@@ -233,7 +233,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
       {/* Engineer Service Report */}
       {latestRes && (
         <div className="card-container bg-white space-y-4 border-l-4 border-l-primary-container">
-          <div className="flex justify-between items-center border-b border-border-subtle pb-2">
+          <div className="flex flex-wrap gap-2 justify-between items-center border-b border-border-subtle pb-2">
             <h2 className="text-base font-bold text-text-primary uppercase tracking-wide flex items-center gap-2">
               <AppIcon name="handyman" className="text-primary-container" />
               Engineer Service Report
@@ -310,7 +310,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
       {/* Closed Proof Card */}
       {ticket.status === 'CLOSED' && latestConf && (
         <div className="card-container bg-emerald-50/80 border border-emerald-300 p-6 space-y-3">
-          <div className="flex justify-between items-center border-b border-emerald-200 pb-2">
+          <div className="flex flex-wrap gap-2 justify-between items-center border-b border-emerald-200 pb-2">
             <h3 className="text-base font-bold text-emerald-900 uppercase tracking-tight flex items-center gap-2">
               <AppIcon name="verified" className="text-emerald-600" />
               CLOSED — CUSTOMER CONFIRMED
@@ -345,8 +345,8 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
       {/* CLOSE TICKET MODAL */}
       {showCloseModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white max-w-lg w-full rounded-lg shadow-2xl border border-border-subtle p-6 space-y-5">
-            <div className="flex justify-between items-center border-b border-border-subtle pb-3">
+          <div className="bg-white max-w-lg w-full max-h-[90dvh] overflow-y-auto overscroll-contain rounded-lg shadow-xl border border-border-subtle p-4 sm:p-6 space-y-5">
+            <div className="flex flex-wrap gap-2 justify-between items-center border-b border-border-subtle pb-3">
               <h3 className="text-lg font-bold text-text-primary flex items-center gap-2">
                 <AppIcon name="verified_user" className="text-emerald-600" />
                 CONFIRM SERVICE COMPLETION
@@ -423,8 +423,8 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
       {/* REOPEN TICKET MODAL */}
       {showReopenModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white max-w-lg w-full rounded-lg shadow-2xl border border-border-subtle p-6 space-y-5">
-            <div className="flex justify-between items-center border-b border-border-subtle pb-3">
+          <div className="bg-white max-w-lg w-full max-h-[90dvh] overflow-y-auto overscroll-contain rounded-lg shadow-xl border border-border-subtle p-4 sm:p-6 space-y-5">
+            <div className="flex flex-wrap gap-2 justify-between items-center border-b border-border-subtle pb-3">
               <h3 className="text-lg font-bold text-red-700 flex items-center gap-2">
                 <AppIcon name="replay" className="text-red-600" />
                 REOPEN SERVICE TICKET

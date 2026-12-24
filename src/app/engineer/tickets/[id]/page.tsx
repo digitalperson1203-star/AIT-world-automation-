@@ -200,7 +200,7 @@ export default function EngineerServiceResolutionPage({ params: pendingParams }:
             type="button"
             disabled={startingWork}
             onClick={handleStartWork}
-            className="btn-primary whitespace-nowrap px-5 py-2.5 shadow-sm"
+            className="btn-primary sm:whitespace-nowrap px-5 py-2.5 shadow-sm"
           >
             {startingWork ? 'Starting...' : 'Start Work (IN PROGRESS) →'}
           </button>

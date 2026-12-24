@@ -140,8 +140,8 @@ export default function UnifiedLoginPage() {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center p-4">
-      <div className="card-container max-w-md w-full bg-white p-8 space-y-6 shadow-md border border-border-subtle">
+    <div className="min-h-[75vh] flex items-center justify-center sm:p-4">
+      <div className="card-container max-w-md w-full bg-white p-4 sm:p-8 space-y-6 border border-border-subtle">
         {/* Brand Header */}
         <div className="text-center space-y-2">
           <Image unoptimized width={537} height={465}

@@ -172,23 +172,23 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900 print:bg-white print:p-0">
       {/* Top Header / Actions Bar (Hidden when printing) */}
-      <header className="bg-white border-b border-border-subtle h-16 px-6 flex justify-between items-center print:hidden">
+      <header className="bg-white border-b border-border-subtle min-h-16 py-3 px-3 sm:px-6 flex flex-wrap gap-2 justify-between items-center print:hidden">
         <div className="flex items-center gap-3">
           <Link href={backHref} className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1">
             ← Back to Ticket
           </Link>
-          <span className="text-slate-300">|</span>
-          <span className="font-bold text-primary-container text-sm uppercase">AIT SERVICE CLOSURE REPORT</span>
+          <span className="hidden md:inline text-slate-300">|</span>
+          <span className="hidden md:inline font-bold text-primary-container text-sm uppercase">AIT SERVICE CLOSURE REPORT</span>
         </div>
         <div className="flex gap-3">
           <PrintButton />
         </div>
       </header>
 
-      <main className="flex-1 flex justify-center py-8 px-4 print:py-0 print:px-0">
+      <main className="flex-1 flex justify-center py-3 sm:py-8 sm:px-4 print:py-0 print:px-0">
         <article className="bg-white max-w-[850px] w-full border border-border-subtle shadow-md rounded-md overflow-hidden print:border-none print:shadow-none print:max-w-none">
           {/* Header */}
-          <div className="p-8 border-b-2 border-primary-container bg-slate-50 flex justify-between items-start">
+          <div className="p-4 sm:p-8 gap-4 flex-col sm:flex-row print:flex-row border-b-2 border-primary-container bg-slate-50 flex justify-between items-start">
             <div>
               <div className="flex items-center gap-3">
                 <Image unoptimized width={537} height={465}
@@ -205,7 +205,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
                   </div>
                 </div>
               </div>
-              <h1 className="text-2xl font-extrabold text-primary-container mt-3">SERVICE COMPLETION / CLOSURE REPORT</h1>
+              <h1 className="text-2xl font-extrabold text-primary-container mt-3">Service closure report</h1>
               <p className="text-xs text-slate-500 mt-1 font-mono">Document Reference: DOC-{ticket.ticketNumber}</p>
             </div>
 
@@ -224,13 +224,13 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
             </div>
           </div>
 
-          <div className="p-8 space-y-6">
+          <div className="p-4 sm:p-8 space-y-6">
             {/* Service Details Section */}
             <section>
               <h2 className="text-base font-bold text-slate-900 border-b border-border-subtle pb-2 mb-4 uppercase tracking-wider">
                 1. Service Details
               </h2>
-              <div className="grid grid-cols-2 gap-y-3 gap-x-6 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-y-3 gap-x-6 text-sm">
                 <div className="border-b border-slate-100 pb-2">
                   <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Customer / Company</span>
                   <span className="font-semibold text-slate-900">{ticket.customer.companyName} ({ticket.customer.name})</span>
@@ -308,7 +308,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
 
             {/* Customer Confirmation / Status Box */}
             <section className={`border rounded p-5 ${statusBannerBg}`}>
-              <div className="flex items-center justify-between mb-3 border-b pb-2">
+              <div className="flex flex-wrap gap-2 items-center justify-between mb-3 border-b pb-2">
                 <div className="flex items-center gap-2">
                   <AppIcon
                     name={ticket.status === 'CLOSED' ? 'verified' : ticket.status === 'REOPENED' ? 'replay' : 'pending_actions'}
@@ -381,7 +381,7 @@ export default async function ServiceClosureReportPage({ params: pendingParams }
           </div>
 
           {/* Footer */}
-          <div className="p-6 bg-slate-50 border-t border-border-subtle flex justify-between items-center text-xs text-slate-500">
+          <div className="p-4 sm:p-6 bg-slate-50 border-t border-border-subtle flex flex-wrap gap-2 justify-between items-center text-xs text-slate-500">
             <div>
               <strong>AIT WORLD AUTOMATION</strong> • customer service portal • Website: https://aitworld.co.in/
             </div>
