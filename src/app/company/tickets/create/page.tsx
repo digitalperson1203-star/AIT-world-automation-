@@ -26,6 +26,7 @@ function CreateTicketForm() {
   const searchParams = useSearchParams();
   const preselectedCustomerId = searchParams.get('customerId');
 
+  const [showSearch, setShowSearch] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
   const [engineerSearch, setEngineerSearch] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -34,7 +35,7 @@ function CreateTicketForm() {
 
   // Form Fields
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [selectedCustomerCode, setSelectedCustomerCode] = useState('');
+  const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
   const [productName, setProductName] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [problemDescription, setProblemDescription] = useState('');
@@ -86,7 +87,6 @@ function CreateTicketForm() {
         const found = options.find(c => c.id === preselectedCustomerId);
         if (loading && !selectedCustomerId && found) {
           setSelectedCustomerId(found.id);
-          setSelectedCustomerCode(found.customerCode);
         }
         setLoadError('');
       } catch {
@@ -98,12 +98,6 @@ function CreateTicketForm() {
     const timer = setTimeout(loadData, loading ? 0 : 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [preselectedCustomerId, retry, customerSearch, engineerSearch, selectedCustomerId, engineerId, loading]);
-
-  const handleCustomerChange = (cid: string) => {
-    setSelectedCustomerId(cid);
-    const found = customers.find((c) => c.id === cid);
-    setSelectedCustomerCode(found ? found.customerCode : '');
-  };
 
   const submission = useRef<{ body: string; key: string } | null>(null);
   const handleSubmit = async (e: React.FormEvent) => {
@@ -212,24 +206,29 @@ function CreateTicketForm() {
       </div>
 
       <form aria-describedby={formError ? "ticket-error" : undefined} onSubmit={handleSubmit} className="card-container bg-white p-6 space-y-6">
-        {/* Customer Selection & Auto Customer ID */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-4 border-b border-border-subtle">
-          <div className="md:col-span-2">
-            <label className="block mb-3 text-xs font-semibold">Find customer
-              <input type="search" className="mt-1 block w-full rounded border p-2 text-sm" value={customerSearch}
-                placeholder="Name, company or customer code" onChange={e => setCustomerSearch(e.target.value)} />
-            </label>
-            <label htmlFor="field-1" className="block text-xs font-semibold text-text-secondary mb-1">Select Customer *</label>
+          <div className="md:col-span-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between mb-1 gap-2">
+              <label htmlFor="field-1" className="block text-xs font-semibold text-text-secondary">Customer Name *</label>
+              <button type="button" aria-expanded={showSearch} aria-controls="customer-filter"
+                className="text-xs text-primary-container font-semibold hover:underline"
+                onClick={() => { setShowSearch(!showSearch); setCustomerSearch(''); }}>
+                {showSearch ? 'Clear and hide search' : 'Search customers'}
+              </button>
+            </div>
+            <input id="customer-filter" type="search" hidden={!showSearch} aria-label="Search customers"
+              className="mb-2 w-full rounded border p-2 text-sm" value={customerSearch}
+              placeholder="Name, franchisee or customer code" onChange={e => setCustomerSearch(e.target.value)} />
             <select id="field-1"
               required
               value={selectedCustomerId}
-              onChange={(e) => handleCustomerChange(e.target.value)}
+              onChange={(e) => setSelectedCustomerId(e.target.value)}
               className="w-full p-2.5 border border-border-subtle rounded text-sm bg-white font-medium"
             >
               <option value="">-- Select Existing Customer --</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.companyName} ({c.customerCode}) - {c.name}
+                  {c.name} - {c.companyName} ({c.customerCode})
                 </option>
               ))}
             </select>
@@ -240,16 +239,17 @@ function CreateTicketForm() {
               </Link>
             </div>
           </div>
+          <label className="block text-xs font-semibold text-text-secondary md:col-span-2">
+            Franchisee Name (Auto-Filled)
+            <input readOnly value={selectedCustomer?.companyName ?? ''} placeholder="Select a customer above"
+              className="mt-1 w-full p-2.5 border border-border-subtle rounded text-sm bg-slate-100 text-text-primary" />
+          </label>
+          <label className="block text-xs font-semibold text-text-secondary">
+            Customer ID (Auto-Filled)
+            <input readOnly value={selectedCustomer?.customerCode ?? ''} placeholder="CUS-XXXXXX"
+              className="mt-1 w-full p-2.5 border border-border-subtle rounded text-sm font-mono font-bold bg-slate-100 text-primary-container" />
+          </label>
 
-          <div>
-            <label htmlFor="field-2" className="block text-xs font-semibold text-text-secondary mb-1">Customer ID (Auto-Filled)</label>
-            <input id="field-2"
-              type="text"
-              readOnly
-              value={selectedCustomerCode || 'CUS-XXXXXX'}
-              className="w-full p-2.5 border border-border-subtle rounded text-sm font-mono font-bold bg-slate-100 text-primary-container"
-            />
-          </div>
         </div>
 
         {/* Product & Problem Details */}

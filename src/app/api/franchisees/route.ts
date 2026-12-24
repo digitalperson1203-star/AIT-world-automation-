@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -33,29 +34,20 @@ export async function POST(request: Request) {
     const result = input.safeParse(await parseJsonWithLimit(request));
     if (!result.success) throw new HttpError(400, 'Enter a franchisee name and city. The code is generated automatically.');
     const franchisee = await prisma.$transaction(async tx => {
-      // The counter row serializes registrations. Older codes were entered manually.
-      let code: string;
-      do {
-        const counter = await tx.sequenceCounter.upsert({
-          where: { name: 'franchisee' },
-          create: { name: 'franchisee', lastValue: 1 },
-          update: { lastValue: { increment: 1 } },
-          select: { lastValue: true },
-        });
-        code = 'FR-' + String(counter.lastValue).padStart(6, '0');
-      } while (await tx.franchisee.findUnique({ where: { code }, select: { code: true } }));
-      const created = await tx.franchisee.create({ data: { ...result.data, code } });
-      await recordAuditLog({
-        action: 'Franchisee Created', actor: session.id, resource: 'Franchisee:' + created.code,
-        details: 'Registered franchisee', ip: getClientIp(request),
-      }, tx);
-      return created;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const created = { ...result.data, code: String(randomInt(100000, 1000000)) };
+        const inserted = await tx.franchisee.createMany({ data: [created], skipDuplicates: true });
+        if (!inserted.count) continue;
+        await recordAuditLog({
+          action: 'Franchisee Created', actor: session.id, resource: 'Franchisee:' + created.code,
+          details: 'Registered franchisee', ip: getClientIp(request),
+        }, tx);
+        return created;
+      }
+      throw new HttpError(409, 'Could not reserve a franchisee code. Please retry.');
     });
     return NextResponse.json({ franchisee }, { status: 201 });
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
-      return handleApiError(new HttpError(409, 'Could not reserve a franchisee code. Please retry.'), 'Franchisees POST');
-    }
     return handleApiError(error, 'Franchisees POST');
   }
 }

@@ -1,4 +1,5 @@
 import ClosureActions from '@/components/ClosureActions';
+import EditCustomer from './EditCustomer';
 import Pager from '@/components/Pager';
 import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
@@ -13,7 +14,7 @@ export default async function CustomerDetailPage({ params: pendingParams, search
   const currentPage = pageNumber((await searchParams).page);
   const offset = (currentPage - 1) * pageSize;
   const params = await pendingParams;
-  await requirePageSession('company');
+  const session = await requirePageSession('company');
   const { id } = params;
 
   const customer = await prisma.customer.findFirst({
@@ -21,6 +22,7 @@ export default async function CustomerDetailPage({ params: pendingParams, search
       OR: [{ id }, { customerCode: id }],
     },
     include: {
+      franchisee: { select: { name: true, city: true } },
       _count: { select: { tickets: true } },
       tickets: {
         skip: offset, take: pageSize,
@@ -47,17 +49,24 @@ export default async function CustomerDetailPage({ params: pendingParams, search
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-subtle pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border-subtle pb-4">
         <div>
           <div className="flex items-center gap-2 text-xs text-text-secondary mb-1">
             <Link href="/company/customers" className="hover:underline">Customers</Link>
             <span>/</span>
             <span>Profile</span>
           </div>
-          <h1 className="text-2xl font-bold text-text-primary tracking-tight">{customer.companyName}</h1>
-          <p className="text-sm text-text-secondary">Primary Contact: {customer.name}</p>
+          <h1 className="text-2xl font-bold text-text-primary tracking-tight">{customer.name}</h1>
+          <p className="text-sm text-text-secondary">Franchisee: {customer.franchisee?.name || customer.companyName}
+            {customer.franchiseeCode && <> · {customer.franchiseeCode}</>}
+          </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
+          {session.id === 'admin' && <EditCustomer key={customer.updatedAt.toISOString()} customer={{
+            id: customer.id, name: customer.name, franchiseeCode: customer.franchiseeCode,
+            companyName: customer.companyName, mobile: customer.mobile, email: customer.email,
+            address: customer.address, updatedAt: customer.updatedAt.toISOString(),
+          }} />}
           <Link
             href={`/company/tickets/create?customerId=${customer.id}`}
             className="btn-primary"

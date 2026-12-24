@@ -9,10 +9,12 @@ export function franchiseeLabel(item: Franchisee) {
   return (item.name ? item.name + ' — ' : '') + item.city + ' (' + item.code + ')';
 }
 
-export default function FranchiseeField({ disabled }: { disabled: boolean }) {
+export default function FranchiseeField({ disabled, initialCode = '', legacyName }: {
+  disabled: boolean; initialCode?: string; legacyName?: string;
+}) {
   const id = useId();
   const [choices, setChoices] = useState<Franchisee[]>([]);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(initialCode);
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -38,14 +40,14 @@ export default function FranchiseeField({ disabled }: { disabled: boolean }) {
 
   return <div className="min-w-0 text-xs font-semibold text-text-secondary">
     <div className="flex flex-wrap items-center justify-between gap-1">
-      <label htmlFor={id}>Franchisee Name *</label>
+      <label htmlFor={id}>Franchisee Name{!legacyName && ' *'}</label>
       <button type="button" className="py-1 text-primary-container disabled:opacity-50"
         disabled={disabled || loading} onClick={() => setAdding(true)}>+ Add New Franchisee</button>
     </div>
-    <select id={id} name="franchiseeCode" required value={selected} disabled={disabled}
+    <select id={id} name="franchiseeCode" required={!legacyName} value={selected} disabled={disabled || loading || failed}
       onChange={event => setSelected(event.target.value)}
       className="mt-1 block w-full rounded border border-border-subtle bg-white p-2 text-sm font-normal text-text-primary">
-      <option value="">{loading ? 'Loading franchisees…' : choices.length ? 'Select a franchisee' : 'Add a franchisee first'}</option>
+      <option value="">{loading ? 'Loading franchisees…' : legacyName || (choices.length ? 'Select a franchisee' : 'Add a franchisee first')}</option>
       {choices.map(item => <option key={item.code} value={item.code}>{franchiseeLabel(item)}</option>)}
     </select>
     {failed && <p role="alert" className="mt-1 text-red-700">Could not load franchisees.{' '}
@@ -103,7 +105,7 @@ export function AddFranchisee({ onSaved, onClose }: { onSaved: (item: Franchisee
       <label className="block text-xs font-semibold">City *
         <input required name="city" maxLength={100} className="mt-1 block w-full rounded border border-border-subtle p-2 text-sm font-normal" />
       </label>
-      <p className="text-sm text-text-secondary">The franchisee code will be generated when you save.</p>
+      <p className="text-sm text-text-secondary">A random six-digit franchisee code will be generated when you save.</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className="btn-secondary" disabled={saving} onClick={onClose}>Cancel</button>

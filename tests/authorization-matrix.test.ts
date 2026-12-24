@@ -25,6 +25,7 @@ import { POST as closeTicket } from '../src/app/api/tickets/[id]/close/route';
 import { POST as reopenTicket } from '../src/app/api/tickets/[id]/reopen/route';
 import { POST as download } from '../src/app/api/downloads/route';
 import { GET as getEngineers } from '../src/app/api/engineers/route';
+import { PATCH as editCustomer } from '../src/app/api/customers/[id]/route';
 import { GET as getCustomers, POST as createCustomer } from '../src/app/api/customers/route';
 import { closureTarget, generateAndSendOtp } from '../src/lib/otp-service';
 
@@ -215,7 +216,7 @@ describe('Resource Authorization Matrix Verification Suite', () => {
     const results = await Promise.all([add('ABC Surat'), add('XYZ Surat')]);
     assert.deepEqual(results.map(r => r.status), [201, 201]);
     const [one, two] = await Promise.all(results.map(async r => (await r.json()).franchisee));
-    assert.match(one.code, /^FR-\d{6,}$/);
+    for (const row of [one, two]) assert.match(row.code, /^[1-9][0-9]{5}$/);
     assert.notEqual(one.code, two.code);
     const list = await (await listFranchisees(makeRequest('GET', url, tokenCompany))).json();
     assert.ok(list.franchisees.some((item: typeof old) => item.code === old.code && item.name === null));
@@ -231,6 +232,33 @@ describe('Resource Authorization Matrix Verification Suite', () => {
     assert.equal(customer.companyName, 'ABC Surat');
     const saved = await prisma.customer.findUniqueOrThrow({ where: { id: customer.id }, include: { franchisee: true } });
     assert.equal(saved.franchisee?.code, one.code);
+    const patch = (changes: object, token = tokenCompany, origin = 'http://localhost') => {
+      const req = makeRequest('POST', 'http://localhost/api/customers/' + saved.id, token,
+        { updatedAt: saved.updatedAt.toISOString(), ...changes });
+      req.headers.set('origin', origin);
+      return editCustomer(new Request(req, { method: 'PATCH' }), { params: Promise.resolve({ id: saved.id }) });
+    };
+    assert.equal((await patch({ name: 'Changed' }, tokenEngineer1)).status, 403);
+    assert.equal((await patch({ name: 'Changed' }, tokenCustomerA)).status, 403);
+    assert.equal((await patch({ name: 'Changed' }, tokenCompany, 'https://example.org')).status, 403);
+    assert.equal((await patch({ customerCode: 'REPLACED' })).status, 400);
+    assert.equal((await patch({ franchiseeCode: 'missing' })).status, 400);
+    assert.equal((await patch({ mobile: customerA.mobile })).status, 409);
+    assert.equal((await patch({ email: customerA.email })).status, 409);
+    const login = await signSession({ role: 'customer', id: saved.id, name: saved.name, email: saved.email });
+    await prisma.otpStore.create({ data: { target: saved.customerCode, otpHash: 'test', expiresAt: new Date(Date.now()+60000) } });
+    const email = randomUUID() + '@example.org';
+    assert.equal((await patch({ name: 'Updated Contact', email, address: 'New site', franchiseeCode: two.code })).status, 200);
+    assert.equal((await patch({ name: 'Stale edit' })).status, 409);
+    const edited = await prisma.customer.findUniqueOrThrow({ where: { id: saved.id } });
+    assert.equal(edited.customerCode, saved.customerCode);
+    assert.equal(edited.name, 'Updated Contact');
+    assert.equal(edited.companyName, 'XYZ Surat');
+    assert.equal(edited.email, email);
+    assert.equal(edited.address, 'New site');
+    assert.equal((await getTickets(makeRequest('GET', 'http://localhost/api/tickets', login))).status, 401);
+    assert.equal(await prisma.otpStore.count({ where: { target: saved.customerCode, expiresAt: { gt: new Date() } } }), 0);
+    assert.ok(await prisma.auditLog.findFirst({ where: { action: 'Customer Updated', resource: 'Customer:' + saved.customerCode } }));
   });
 
   it('rejects duplicate mobiles under concurrency and fails closed on ambiguous legacy phones', async () => {
