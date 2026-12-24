@@ -15,7 +15,7 @@ export async function GET() {
     validateEnv();
     // Resolve required portal columns without reading customer records.
     await prisma.$queryRaw`
-      SELECT t."engineerId", e."franchiseeCode", f.code, c.mobile, a.content,
+      SELECT t."engineerId", e."franchiseeCode", f.code, f.name, c."franchiseeCode", c.mobile, a.content,
              s."revokedAt", o.attempts, l.hash, h.event, r."engineerNotes",
              v."tokenRevokedAt", q."lastValue", b."lockedUntil"
       FROM "Ticket" t, "Engineer" e, "Franchisee" f, "Customer" c, "Attachment" a,

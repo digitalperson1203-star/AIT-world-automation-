@@ -27,7 +27,7 @@ export default async function EngineersPage({ searchParams }: { searchParams: Pr
   const total = await prisma.engineer.count();
   const engineers = await prisma.$queryRaw<EngineerCard[]>`
     SELECT e.id, e.name, e.email, e.mobile, e.specialization,
-      f.city || ' (' || f.code || ')' AS franchisee,
+      COALESCE(f.name || ' — ', '') || f.city || ' (' || f.code || ')' AS franchisee,
       COALESCE(cards.active, 0) AS "activeCount",
       COALESCE(cards.tickets, '[]'::jsonb) AS tickets
     FROM "Engineer" e

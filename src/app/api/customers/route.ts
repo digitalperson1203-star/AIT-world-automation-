@@ -54,6 +54,7 @@ export async function GET(request: Request) {
           customerCode: true,
           name: true,
           companyName: true,
+          franchiseeCode: true,
           email: true,
           mobile: true,
           address: true,
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
       throw new HttpError(400, parseResult.error.issues[0]?.message || 'Invalid customer data.');
     }
 
-    const { name, companyName, mobile, email, address } = parseResult.data;
+    const { name, franchiseeCode, mobile, email, address } = parseResult.data;
 
     // Check duplicate email (normalized)
     const existing = await prisma.customer.findUnique({
@@ -124,6 +125,10 @@ export async function POST(request: Request) {
 
     // Atomic transaction: Sequence allocation + Customer Creation + Tamper-Aware Audit Log
     const customer = await prisma.$transaction(async (tx) => {
+      const franchisee = await tx.franchisee.findUnique({
+        where: { code: franchiseeCode }, select: { name: true, city: true },
+      });
+      if (!franchisee) throw new HttpError(400, 'Select an existing franchisee.');
       // Serialize competing registrations for this canonical phone only.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mobile}))`;
       if ((await mobileMatches(tx, mobile)).length) {
@@ -135,7 +140,8 @@ export async function POST(request: Request) {
         data: {
           customerCode,
           name,
-          companyName: companyName || name,
+          franchiseeCode,
+          companyName: franchisee.name ?? franchisee.city,
           mobile,
           email,
           address: address || '',
@@ -149,7 +155,7 @@ export async function POST(request: Request) {
           details: `Created customer ${created.companyName} (${created.customerCode})`,
           resource: `Customer:${created.customerCode}`,
           beforeState: null,
-          afterState: JSON.stringify({ name: created.name, email: created.email, mobile: created.mobile }),
+          afterState: JSON.stringify({ franchiseeCode, name: created.name, email: created.email, mobile: created.mobile }),
           reason: 'Company administrator registered new customer account',
           ip,
         },

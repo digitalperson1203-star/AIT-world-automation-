@@ -12,6 +12,8 @@ model Customer {
   customerCode String   @unique // Permanent Customer ID e.g. CUS-000124
   name         String
   companyName  String
+  franchiseeCode String?
+  franchisee   Franchisee? @relation(fields: [franchiseeCode], references: [code], onDelete: Restrict)
   mobile       String
   email        String   @unique
   address      String
@@ -19,6 +21,7 @@ model Customer {
   updatedAt    DateTime @updatedAt
   tickets      Ticket[]
 
+  @@index([franchiseeCode])
   @@index([customerCode])
   @@index([email])
   @@index([mobile])
@@ -28,6 +31,8 @@ model Customer {
 model Franchisee {
   code      String @id
   city      String
+  name      String?
+  customers Customer[]
   engineers Engineer[]
 }
 

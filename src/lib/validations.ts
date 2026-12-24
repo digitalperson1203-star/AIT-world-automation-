@@ -119,7 +119,7 @@ export const paginationQuerySchema = z.object({
 // Domain Object Schemas
 export const createCustomerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
-  companyName: z.string().trim().max(100).optional(),
+  franchiseeCode: z.string().trim().min(1, "Select a franchisee.").max(40),
   mobile: mobileSchema,
   email: emailSchema,
   address: z.string().trim().max(300).optional().default(''),

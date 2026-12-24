@@ -236,8 +236,8 @@ function CreateTicketForm() {
             </select>
             <div className="mt-1 text-xs text-slate-500">
               Need a new customer?{' '}
-              <Link href="/company/customers" className="text-primary-container font-semibold hover:underline">
-                Create Customer First →
+              <Link href="/company/customers/create?from=ticket" className="text-primary-container font-semibold hover:underline">
+                Create New Customer →
               </Link>
             </div>
           </div>

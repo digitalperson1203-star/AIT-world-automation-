@@ -22,11 +22,10 @@ test('only admins can register a unique engineer with a hashed access key', asyn
     $executeRaw: async () => 0,
     $queryRaw: async (_query: unknown, email: string, _canonical: unknown, mobile: string) =>
       stored && (stored.email === email || stored.mobile === mobile) ? [stored] : [],
+    sequenceCounter: { upsert: async () => ({ lastValue: 1 }) },
     franchisee: {
-      create: async ({ data }: { data: { code: string } }) => {
-        if (data.code === 'TAKEN') throw { code: 'P2002' };
-        return data;
-      },
+      findUnique: async () => null,
+      create: async ({ data }: { data: { code: string } }) => data,
     },
     engineer: {
       create: async ({ data }: { data: typeof stored }) => {
@@ -52,19 +51,19 @@ test('only admins can register a unique engineer with a hashed access key', asyn
   assert.equal(stored, undefined);
   assert.equal((await submit('company', { ...profile, password: '' })).status, 400);
   assert.equal((await submit('company', { ...profile, franchiseeCode: '' })).status, 400);
-  async function register(code: string, id = 'admin') {
+  async function register(name: string, id = 'admin', code?: string) {
     const token = await signSession({ role: 'company', id, name: 'Test', email: 'test@example.org' });
     return createFranchisee(new Request('http://localhost/api/franchisees', {
       method: 'POST', headers: { origin: 'http://localhost', 'Content-Type': 'application/json',
-        cookie: SESSION_COOKIE_NAME + '=' + token }, body: JSON.stringify({ city: ' Pune ', code }),
+        cookie: SESSION_COOKIE_NAME + '=' + token }, body: JSON.stringify({ city: ' Pune ', name, code }),
     }));
   }
   assert.equal((await register('pun01', 'other')).status, 403);
   assert.equal((await register(' ')).status, 400);
-  assert.equal((await register('taken')).status, 409);
-  const franchise = await register(' pun01 ');
+  assert.equal((await register('ABC', 'admin', 'MANUAL')).status, 400);
+  const franchise = await register(' ABC Pune ');
   assert.equal(franchise.status, 201);
-  assert.deepEqual((await franchise.json()).franchisee, { city: 'Pune', code: 'PUN01' });
+  assert.deepEqual((await franchise.json()).franchisee, { city: 'Pune', name: 'ABC Pune', code: 'FR-000001' });
   const created = await submit('company');
   assert.equal(created.status, 201);
   assert.deepEqual(Object.keys((await created.json()).engineer).sort(), ['id', 'name', 'specialization']);

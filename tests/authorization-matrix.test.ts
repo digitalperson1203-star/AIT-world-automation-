@@ -14,6 +14,7 @@ import { verifySession } from '../src/lib/auth-session';
 import { recordAuditLog, verifyAuditLogChain } from '../src/lib/audit-service';
 import { verifyOtp } from '../src/lib/otp-service';
 import { randomUUID } from 'node:crypto';
+import { POST as addFranchisee, GET as listFranchisees } from '../src/app/api/franchisees/route';
 // API Handlers
 import { GET as getTickets, POST as createTicket } from '../src/app/api/tickets/route';
 import { GET as getTicketDetail } from '../src/app/api/tickets/[id]/route';
@@ -206,11 +207,37 @@ describe('Resource Authorization Matrix Verification Suite', () => {
     }
   });
 
+  it('allocates unique franchisee codes and links the selected franchisee to a customer', async () => {
+    const url = 'http://localhost/api/franchisees';
+    const old = await prisma.franchisee.create({ data: { city: 'Legacy', code: 'L-' + randomUUID() } });
+    const add = (name: string) => addFranchisee(makeRequest('POST', url, tokenCompany, { city: 'Surat', name }));
+    const results = await Promise.all([add('ABC Surat'), add('XYZ Surat')]);
+    assert.deepEqual(results.map(r => r.status), [201, 201]);
+    const [one, two] = await Promise.all(results.map(async r => (await r.json()).franchisee));
+    assert.match(one.code, /^FR-\d{6,}$/);
+    assert.notEqual(one.code, two.code);
+    const list = await (await listFranchisees(makeRequest('GET', url, tokenCompany))).json();
+    assert.ok(list.franchisees.some((item: typeof old) => item.code === old.code && item.name === null));
+    assert.ok(list.franchisees.some((item: typeof old) => item.code === one.code && item.name === 'ABC Surat'));
+    const register = (franchiseeCode?: string) => createCustomer(makeRequest('POST', 'http://localhost/api/customers',
+      tokenCompany, { franchiseeCode, companyName: 'Wrong name', name: 'Contact',
+        mobile: '8' + Date.now().toString().slice(-9), email: randomUUID() + '@example.org' }));
+    assert.equal((await register()).status, 400);
+    assert.equal((await register('invalid-code')).status, 400);
+    const response = await register(one.code);
+    assert.equal(response.status, 200);
+    const { customer } = await response.json();
+    assert.equal(customer.companyName, 'ABC Surat');
+    const saved = await prisma.customer.findUniqueOrThrow({ where: { id: customer.id }, include: { franchisee: true } });
+    assert.equal(saved.franchisee?.code, one.code);
+  });
+
   it('rejects duplicate mobiles under concurrency and fails closed on ambiguous legacy phones', async () => {
     const digits = '7' + Date.now().toString().slice(-9);
+    const { code: franchiseeCode } = await prisma.franchisee.create({ data: { city: 'Pune', code: 'F-' + digits } });
     const register = (mobile: string, suffix: string) => createCustomer(makeRequest(
       'POST', 'http://localhost/api/customers', tokenCompany,
-      { name: 'Test Phone', mobile, email: digits + suffix + '@example.org' }));
+      { name: 'Test Phone', franchiseeCode, mobile, email: digits + suffix + '@example.org' }));
     const results = await Promise.all([register(digits, 'a'), register('+91' + digits, 'b')]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
     assert.ok(await customerByMobile('+91' + digits));
