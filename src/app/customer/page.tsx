@@ -1,3 +1,4 @@
+import ClosureActions from '@/components/ClosureActions';
 import Pager from '@/components/Pager';
 import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
@@ -31,6 +32,7 @@ export default async function CustomerDashboardPage({ searchParams }: { searchPa
         skip: offset, take: pageSize,
         include: {
           engineer: { select: { name: true } },
+          confirmations: { take: 1, orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }], select: { actionType: true } },
           resolutions: { take: 1, select: { workPerformed: true }, orderBy: { submittedAt: 'desc' } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -94,7 +96,7 @@ export default async function CustomerDashboardPage({ searchParams }: { searchPa
             return (
               <div key={t.id} className="card-container bg-white space-y-3 hover:border-primary-container/40 transition-colors">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border-subtle pb-2">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="font-mono font-bold text-primary-container text-lg">{t.ticketNumber}</span>
                     {statusBadge}
                   </div>
@@ -120,12 +122,13 @@ export default async function CustomerDashboardPage({ searchParams }: { searchPa
                   </div>
                 )}
 
-                <div className="pt-2 flex justify-between items-center">
+                <div className="pt-2 flex flex-wrap gap-3 justify-between items-center">
                   <div className="text-xs text-slate-500">
                     Engineer: <strong>{t.engineer ? t.engineer.name : 'Unassigned'}</strong>
                   </div>
+                  {t.status === 'CLOSED' && t.confirmations[0]?.actionType === 'CLOSED' && <ClosureActions number={t.ticketNumber} />}
                   <Link
-                    href={`/customer/tickets/${t.id}`}
+                    href={`/customer/tickets/${t.ticketNumber}`}
                     className="btn-primary text-xs"
                   >
                     View Ticket &amp; Resolution →

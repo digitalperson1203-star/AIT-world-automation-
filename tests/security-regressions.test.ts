@@ -14,7 +14,8 @@ import { verifyPassword } from '../src/lib/password-utils';
 import { getClientIp } from '../src/lib/security-audit';
 import { checkRateLimit, recordFailedAttempt } from '../src/lib/rate-limit';
 import { generateAndSendOtp, verifyOtp } from '../src/lib/otp-service';
-import { buildSheetRow } from '../src/lib/sheets-service';
+import { unzipSync, strFromU8 } from 'fflate';
+import { workbook } from '../src/lib/report-workbook';
 import { sendCustomerOtpEmail, sendTicketCreatedNotification } from '../src/lib/email-service';
 import { parseJsonWithLimit } from '../src/lib/payload-guard';
 
@@ -477,24 +478,17 @@ describe('Security & Concurrency Regression Suite (No-DB Fake Prisma)', () => {
     assert.equal(fakeDbState.ticket[0].status, 'NEW');
   });
 
-  it('12. buildSheetRow neutralizes spreadsheet formula injection', () => {
-    const row = buildSheetRow({
-      ticketNumber: 'TKT-2026-00001',
-      customer: {
-        customerCode: 'CUS-000124',
-        name: '=CMD("calc")',
-        companyName: '+SUM(1,2)',
-        email: 'a@b.com',
-        mobile: '+919811122233',
-      },
-      productName: 'Pump',
-      serialNumber: 'SN-1',
-      problemDescription: '=HYPERLINK("http://evil.example","Click")',
-      status: 'NEW',
-    });
-    assert.equal(row.customerName, "'=CMD(\"calc\")");
-    assert.equal(row.companyName, "'+SUM(1,2)");
-    assert.equal(row.problem, "'=HYPERLINK(\"http://evil.example\",\"Click\")");
+  it('12. exports formula-like values as text cells', async () => {
+    const file = await workbook('Customers', ['Contact person', 'Mobile'], [
+      { 'Contact person': '=1+1', Mobile: '+919811122233' },
+    ]);
+    const parts = unzipSync(file);
+    const xml = strFromU8(parts['xl/worksheets/sheet1.xml']);
+    assert.doesNotMatch(xml, /<f[ >]/);
+    assert.match(xml, /autoFilter ref="A1:B2"/);
+    const strings = parts['xl/sharedStrings.xml'] ? strFromU8(parts['xl/sharedStrings.xml']) : xml;
+    assert.match(strings, /=1\+1/);
+    assert.match(strings, /\+919811122233/);
   });
 
   it('13. sendTicketCreatedNotification HTML-escapes customer and product fields', async () => {

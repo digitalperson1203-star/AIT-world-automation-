@@ -1,3 +1,4 @@
+import ClosureActions from '@/components/ClosureActions';
 import Assignment from './Assignment';
 import React from 'react';
 import Link from 'next/link';
@@ -76,14 +77,7 @@ export default async function CompanyTicketDetailPage({ params: pendingParams }:
 
         <div className="flex items-center gap-3">
           {ticket.status === 'CLOSED' && (
-            <Link
-              href={`/service-closure-report/${ticket.id}`}
-              target="_blank"
-              className="btn-primary"
-            >
-              <AppIcon name="picture_as_pdf" className="text-base" />
-              Download Closure PDF
-            </Link>
+            <ClosureActions number={ticket.ticketNumber} />
           )}
         </div>
       </div>

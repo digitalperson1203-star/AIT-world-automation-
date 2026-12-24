@@ -1,5 +1,6 @@
 'use client';
 
+import ClosureActions from '@/components/ClosureActions';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import AppIcon from '@/components/AppIcon';
@@ -150,7 +151,7 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
   }
 
   const latestRes = ticket.resolutions[0];
-  const latestConf = ticket.confirmations[0];
+  const latestConf = ticket.confirmations[0]?.actionType === 'CLOSED' ? ticket.confirmations[0] : null;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -169,18 +170,11 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
 
         <div>
           {ticket.status === 'CLOSED' ? (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="px-3 py-1 rounded text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                CLOSED — CUSTOMER CONFIRMED
+                Closed
               </span>
-              <Link
-                href={`/service-closure-report/${ticket.ticketNumber}`}
-                target="_blank"
-                className="btn-primary text-xs"
-              >
-                <AppIcon name="picture_as_pdf" className="text-sm" />
-                Download Closure PDF
-              </Link>
+              {latestConf ? <ClosureActions number={ticket.ticketNumber} /> : <Link className="btn-secondary" href={'/service-closure-report/' + ticket.ticketNumber}>View closure report</Link>}
             </div>
           ) : ticket.status === 'AWAITING_CUSTOMER' ? (
             <span className="px-3 py-1 rounded text-xs font-bold bg-orange-100 text-orange-900 border border-orange-300 animate-pulse">
@@ -315,14 +309,6 @@ export default function CustomerTicketReviewPage({ params: pendingParams }: { pa
               <AppIcon name="verified" className="text-emerald-600" />
               CLOSED — CUSTOMER CONFIRMED
             </h3>
-            <Link
-              href={`/service-closure-report/${ticket.ticketNumber}`}
-              target="_blank"
-              className="btn-primary text-xs"
-            >
-              <AppIcon name="picture_as_pdf" className="text-sm" />
-              Closure PDF
-            </Link>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">

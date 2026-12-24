@@ -1,3 +1,4 @@
+import ClosureActions from '@/components/ClosureActions';
 import Pager from '@/components/Pager';
 import { pageNumber, pageSize } from '@/lib/paging';
 import React from 'react';
@@ -165,7 +166,7 @@ export default async function CustomerDetailPage({ params: pendingParams, search
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-start md:self-center">
+                  <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
                     <Link
                       href={`/company/tickets/${t.id}`}
                       className="btn-secondary text-xs"
@@ -173,14 +174,7 @@ export default async function CustomerDetailPage({ params: pendingParams, search
                       View Ticket
                     </Link>
                     {t.status === 'CLOSED' && (
-                      <Link
-                        href={`/service-closure-report/${t.id}`}
-                        target="_blank"
-                        className="btn-primary text-xs"
-                      >
-                        <AppIcon name="picture_as_pdf" className="text-sm" />
-                        Closure PDF
-                      </Link>
+                      <ClosureActions number={t.ticketNumber} />
                     )}
                   </div>
                 </div>

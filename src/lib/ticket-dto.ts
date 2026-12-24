@@ -31,6 +31,8 @@ export interface CustomerFacingTicketDto {
     attachments?: string[];
   }>;
   confirmations: Array<{
+    closedBy: string;
+    verificationMethod: string;
     confirmationCode: string;
     actionType: string;
     confirmedAt: string | Date;
@@ -109,6 +111,8 @@ export function toCustomerTicketDto(ticket: any): CustomerFacingTicketDto {
   });
 
   const parsedConfirmations = (ticket.confirmations || []).map((c: any) => ({
+    closedBy: c.closedBy,
+    verificationMethod: c.verificationMethod,
     confirmationCode: c.confirmationCode,
     actionType: c.actionType,
     confirmedAt: c.confirmedAt,

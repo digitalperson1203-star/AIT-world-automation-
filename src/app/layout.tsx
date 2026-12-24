@@ -18,7 +18,7 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body className="bg-background text-on-surface antialiased flex flex-col min-h-screen">
-          {session && <Header role={session.role} />}
+          {session && <Header role={session.role} admin={session.id === 'admin'} />}
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
             {children}
           </main>

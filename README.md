@@ -66,7 +66,7 @@ The **AIT ServiceFlow Portal** streamlines the entire post-sales equipment servi
 - **QR Code Engine**: `qrcode` for high-entropy dynamic service verification tokens
 - **Schema Validation**: [Zod v4](https://zod.dev/) for environment validation and API payload guarding
 - **Email / Notifications**: Resend API (for OTP dispatch & customer notifications)
-- **External Sync**: Asynchronous synchronization engine for Google Sheets API v4
+- **Downloads**: Filtered Excel workbooks for company admins
 
 ---
 
@@ -75,7 +75,7 @@ The **AIT ServiceFlow Portal** streamlines the entire post-sales equipment servi
 | Portal / Module | Primary Audience | Key Functionality |
 | :--- | :--- | :--- |
 | **Unified Login** (`/login`) | All Users | Role-switching tabs for Customers (OTP), Field Engineers (PIN), and Admins (Passkey). |
-| **Company Admin Portal** (`/company`) | Dispatchers & Service Managers | Comprehensive dashboard, ticket assignment, engineer directory, customer directory, audit logs, and Google Sheets sync triggers. |
+| **Company Admin Portal** (`/company`) | Dispatchers & Service Managers | Comprehensive dashboard, ticket assignment, engineer directory, customer directory, audit logs, and Excel downloads. |
 | **Field Engineer Portal** (`/engineer`) | Field Technicians | Mobile-friendly assigned ticket list, status transitions (`IN_PROGRESS`), diagnostic log input, spare parts list, and resolution submission. |
 | **Customer Portal** (`/customer`) | Equipment Owners / Clients | Self-service ticket creation, real-time ticket progress tracker, past service history, OTP-based ticket closure confirmation, and reopen requests. |
 | **Digital Closure & QR Verification** (`/verify`, `/service-closure-report`) | Public / Auditors / Clients | Cryptographically secured 256-bit token QR codes printed on physical service reports for instant authenticity checks. |
@@ -232,7 +232,7 @@ AIT service portal/
 │   └── restore-db.sh                 # Disaster recovery database restoration script
 ├── src/
 │   ├── app/                          # Next.js App Router
-│   │   ├── api/                      # REST API endpoints (auth, tickets, audit, sheets, health)
+│   │   ├── api/                      # REST API endpoints (auth, tickets, audit, downloads, health)
 │   │   ├── company/                  # Company / Admin portal dashboard and management
 │   │   ├── engineer/                 # Field Engineer ticket resolution portal
 │   │   ├── customer/                 # Customer self-service and ticket closure portal
@@ -251,7 +251,6 @@ AIT service portal/
 │   │   ├── otp-service.ts            # Secure OTP generation, hashing, and rate limiting
 │   │   ├── ticket-state-machine.ts   # Formal ticket lifecycle validation graph
 │   │   ├── ticket-dto.ts             # Data minimization serializers for client responses
-│   │   ├── sheets-service.ts         # Google Sheets v4 background sync service
 │   │   └── password-utils.ts         # PBKDF2 hashing utilities
 │   └── middleware.ts                 # Next.js Edge Middleware for route protection & CSRF guards
 ├── tests/                            # Automated test suites

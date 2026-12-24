@@ -17,12 +17,13 @@ import { randomUUID } from 'node:crypto';
 import { POST as addFranchisee, GET as listFranchisees } from '../src/app/api/franchisees/route';
 // API Handlers
 import { GET as getTickets, POST as createTicket } from '../src/app/api/tickets/route';
+import { GET as closurePdf } from '../src/app/api/tickets/[id]/closure-pdf/route';
 import { GET as getTicketDetail } from '../src/app/api/tickets/[id]/route';
 import { POST as startTicket } from '../src/app/api/tickets/[id]/start/route';
 import { POST as resolveTicket } from '../src/app/api/tickets/[id]/resolution/route';
 import { POST as closeTicket } from '../src/app/api/tickets/[id]/close/route';
 import { POST as reopenTicket } from '../src/app/api/tickets/[id]/reopen/route';
-import { GET as getSheetsSync, POST as postSheetsSync } from '../src/app/api/sheets-sync/route';
+import { POST as download } from '../src/app/api/downloads/route';
 import { GET as getEngineers } from '../src/app/api/engineers/route';
 import { GET as getCustomers, POST as createCustomer } from '../src/app/api/customers/route';
 import { closureTarget, generateAndSendOtp } from '../src/lib/otp-service';
@@ -259,6 +260,36 @@ describe('Resource Authorization Matrix Verification Suite', () => {
       assert.equal(result.workPerformed, 'repair');
       assert.equal(result.engineerNotes, role === 'customer' ? undefined : 'private');
     }
+  });
+
+  it('shows closure details to the owner and limits PDF downloads to authorized closed tickets', async () => {
+    const row = await prisma.ticket.create({ data: {
+      ticketNumber: 'TKT-PDF-' + Date.now(), customerId: customerA.id, engineerId: engineer1.id,
+      productName: 'Pump', serialNumber: '001', problemDescription: 'Service required', status: 'CLOSED',
+      confirmations: { create: { confirmationCode: 'CNF-' + randomUUID(), closedBy: 'Test signer', verificationMethod: 'OTP' } },
+    } });
+    createdTicketIds.push(row.id);
+    const params = { params: Promise.resolve({ id: row.ticketNumber }) };
+    const request = (token?: string) => makeRequest('GET', 'http://localhost/api/tickets/' + row.ticketNumber + '/closure-pdf', token);
+    const result = await getTicketDetail(request(tokenCustomerA), params);
+    const confirmation = (await result.json()).ticket.confirmations[0];
+    assert.equal(confirmation.closedBy, 'Test signer');
+    assert.equal(confirmation.verificationMethod, 'OTP');
+    assert.equal(confirmation.verificationToken, undefined);
+    assert.equal((await closurePdf(request(), params)).status, 401);
+    for (const token of [tokenCustomerB, tokenEngineer2]) {
+      assert.equal((await closurePdf(request(token), params)).status, 404);
+    }
+    for (const token of [tokenCustomerA, tokenCompany, tokenEngineer1]) {
+      const pdf = await closurePdf(request(token), params);
+      assert.equal(pdf.status, 200);
+      assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+      assert.match(pdf.headers.get('content-disposition')!, /attachment.*pdf/);
+      assert.match(pdf.headers.get('cache-control')!, /no-store/);
+      assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+    }
+    await prisma.ticket.update({ where: { id: row.id }, data: { status: 'REOPENED' } });
+    assert.equal((await closurePdf(request(tokenCustomerA), params)).status, 409);
   });
 
   it('serializes retry keys and rejects changed payloads', async () => {
@@ -646,35 +677,36 @@ describe('Resource Authorization Matrix Verification Suite', () => {
   });
 
   // --------------------------------------------------------------------------
-  // Row 8: Google Sheets sync
-  // --------------------------------------------------------------------------
-  describe('Matrix Row 8: Google Sheets sync', () => {
-    it('Company: ✅ Allowed (200)', async () => {
-      const req = makeRequest('GET', 'http://localhost/api/sheets-sync', tokenCompany);
-      const res = await getSheetsSync(req);
+  // Row 8: report exports
+  describe('Admin downloads', () => {
+    const request = (token?: string, options = {}) => download(makeRequest('POST', 'http://localhost/api/downloads',
+      token, { report: 'Tickets', columns: ['Ticket ID'], ...options }));
+    it('filters by ticket and priority and returns a private Excel workbook', async () => {
+      const filters = { query: sharedTicket.ticketNumber.toLowerCase(), priority: 'High' };
+      const preview = await request(tokenCompany, { ...filters, preview: true });
+      assert.equal((await preview.json()).total, 1);
+      const res = await request(tokenCompany, filters);
       assert.equal(res.status, 200);
-      assert.equal((await res.json()).statusText, 'Unavailable');
-      const manual = await postSheetsSync(makeRequest('POST', 'http://localhost/api/sheets-sync',
-        tokenCompany, { ticketId: sharedTicket.id }));
-      assert.equal(manual.status, 501);
+      assert.match(res.headers.get('cache-control')!, /no-store/);
+      assert.match(res.headers.get('content-disposition')!, /Tickets.*xlsx/);
+      assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0, 2).toString(), 'PK');
+      assert.equal((await request(tokenCompany, { ...filters, priority: 'Low' })).status, 404);
     });
-
-    it('Engineer: ❌ Denied (403)', async () => {
-      const req = makeRequest('GET', 'http://localhost/api/sheets-sync', tokenEngineer1);
-      const res = await getSheetsSync(req);
-      assert.equal(res.status, 403);
+    it('serves both directories with selected fields', async () => {
+      for (const report of ['Customers', 'Engineers']) {
+        assert.equal((await request(tokenCompany, { report, columns: ['Email'] })).status, 200);
+      }
     });
-
-    it('Customer: ❌ Denied (403)', async () => {
-      const req = makeRequest('GET', 'http://localhost/api/sheets-sync', tokenCustomerA);
-      const res = await getSheetsSync(req);
-      assert.equal(res.status, 403);
+    it('rejects invalid dates and private columns', async () => {
+      assert.equal((await request(tokenCompany, { columns: ['pinHash'] })).status, 400);
+      assert.equal((await request(tokenCompany, { from: '2026-02-01', to: '2026-01-01' })).status, 400);
     });
-
-    it('Public: ❌ Denied (401)', async () => {
-      const req = makeRequest('GET', 'http://localhost/api/sheets-sync');
-      const res = await getSheetsSync(req);
-      assert.equal(res.status, 401);
+    it('denies engineers, customers and anonymous requests including previews', async () => {
+      for (const preview of [true, false]) {
+        assert.equal((await request(tokenEngineer1, { preview })).status, 403);
+        assert.equal((await request(tokenCustomerA, { preview })).status, 403);
+        assert.equal((await request(undefined, { preview })).status, 401);
+      }
     });
   });
 

@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import type { SessionData } from '@/lib/auth-session';
 import AppIcon from '@/components/AppIcon';
 
-export default function Header({ role }: { role: SessionData['role'] }) {
+export default function Header({ role, admin }: { role: SessionData['role']; admin: boolean }) {
   const pathname = usePathname();
   const isLogin = pathname === '/login' || pathname.endsWith('/login');
 
@@ -38,7 +38,7 @@ export default function Header({ role }: { role: SessionData['role'] }) {
           </div>
 
           {/* Navigation Links based on Role */}
-          <nav aria-label="Main" className="order-last flex w-full items-center gap-4 overflow-x-auto whitespace-nowrap empty:hidden max-sm:justify-between max-sm:gap-1 max-sm:[&>a]:text-xs max-xl:[&>a]:py-2 xl:order-none xl:w-auto xl:gap-6">
+          <nav aria-label="Main" className="order-last flex w-full items-center gap-4 overflow-x-auto whitespace-nowrap empty:hidden max-sm:justify-between max-sm:gap-3 max-sm:[&>a]:text-xs max-xl:[&>a]:py-2 xl:order-none xl:w-auto xl:gap-6">
             {role === 'company' && (
               <>
                 <Link
@@ -73,6 +73,12 @@ export default function Header({ role }: { role: SessionData['role'] }) {
                 >
                   Engineers
                 </Link>
+                {admin && <Link href="/company/downloads"
+                  className={pathname === '/company/downloads'
+                    ? 'text-sm py-1 font-semibold border-b-2 border-primary-container text-primary-container'
+                    : 'text-sm py-1 font-medium text-text-secondary hover:text-primary'}>
+                  Downloads
+                </Link>}
               </>
             )}
 
@@ -103,14 +109,7 @@ export default function Header({ role }: { role: SessionData['role'] }) {
             )}
           </nav>
 
-          {/* Sync Badge & Logout */}
           <div className="flex items-center gap-1 sm:gap-3">
-            {role === 'company' && (
-              <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                Google Sheets: Unavailable
-              </span>
-            )}
-
             {/* Sign Out button */}
             <button
               onClick={async () => {

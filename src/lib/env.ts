@@ -25,12 +25,6 @@ const envSchema = z.object({
   EMAIL_PROVIDER_API_KEY: z.string().optional(),
   EMAIL_FROM_ADDRESS: z.string().default('onboarding@resend.dev'),
 
-  // Google Sheets Service Account
-  GOOGLE_SHEET_ID: z.string().optional(),
-  GOOGLE_CLIENT_EMAIL: z.string().optional(),
-  GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
-  GOOGLE_PRIVATE_KEY: z.string().optional(),
-
   // Explicit Development Demo Flag (Fails closed in production)
   ENABLE_DEV_DEMO_BYPASS: z.enum(['true', 'false']).default('false'),
 }).superRefine((data, ctx) => {

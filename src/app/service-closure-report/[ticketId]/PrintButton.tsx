@@ -7,10 +7,10 @@ export default function PrintButton() {
   return (
     <button
       onClick={() => window.print()}
-      className="btn-primary text-xs"
+      className="btn-secondary text-xs"
     >
       <AppIcon name="print" className="text-sm" />
-      Print / Save as PDF
+      Print
     </button>
   );
 }
